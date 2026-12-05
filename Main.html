@@ -37,6 +37,12 @@
   .cal{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,12px);grid-auto-columns:12px;gap:2px}
   .cal i{border-radius:2px;background:var(--bd)}
   a{color:var(--ac)}
+  .g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:18px}
+  .h{font-size:15px;margin:0 0 8px}
+  .calm{display:grid;grid-auto-flow:column;grid-auto-columns:12px;gap:2px;font-size:9px;color:var(--mut);height:12px;margin-bottom:2px}
+  .calm span{white-space:nowrap}
+  .cald{display:grid;grid-template-rows:repeat(7,12px);gap:2px;font-size:9px;color:var(--mut);margin-top:14px}
+  .cald span{line-height:12px}
 </style>
 </head>
 <body>
@@ -116,23 +122,29 @@
 <div class="tab" data-t="activity"><div class="card">
   <div class="row" style="margin-bottom:6px">
     <label>Weekday × hour shows<select id="hmetric"><option value="games">Games played</option><option value="score">Score % (green = winning)</option></select></label>
-    <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="hsplit" checked> one heatmap per account</label>
-    <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="hshared" checked> same scale across accounts</label>
+    <label>Calendar colour<select id="hcolor"><option value="intensity">Activity only</option><option value="account">By account</option></select></label>
   </div>
-  <div class="sub">Local time of this browser. Uses the filters above and the ticked accounts.</div>
+  <div class="sub">All ticked accounts are combined. Local time of this browser. Uses the filters above, with one calendar per year in range.</div>
   <div id="heat"></div>
 </div></div>
-<div class="tab" data-t="opponents"><div class="card">
-  <div class="row" style="margin-bottom:8px">
-    <label>Min games<input id="omin" type="number" value="2" min="1" style="width:70px"></label>
-    <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="otitled"> titled only</label>
-    <span id="oppnote" class="sub" style="margin:0"></span>
+<div class="tab" data-t="opponents">
+  <div class="card"><h3 class="h">Notable opponents</h3><div id="oppnote" class="sub"></div>
+    <div class="g2">
+      <div><div class="sub"><b>Titled players</b> (GM first)</div><div class="tw"><table id="ttitled"></table></div></div>
+      <div><div class="sub"><b>Highest rated opponents</b> (peak rating faced)</div><div class="tw"><table id="ttop"></table></div></div>
+    </div></div>
+  <div class="card"><h3 class="h">Most played</h3><div class="tw"><table id="tmost"></table></div></div>
+  <div class="card"><h3 class="h">Best and worst matches</h3>
+    <div class="g2">
+      <div><div class="sub"><b>Best wins</b> (biggest rating gap in your favour)</div><div class="tw"><table id="tbest"></table></div></div>
+      <div><div class="sub"><b>Worst losses</b> (to much lower rated opponents)</div><div class="tw"><table id="tworst"></table></div></div>
+      <div><div class="sub"><b>Nemeses</b> (3+ games, you score under 50%)</div><div class="tw"><table id="tnem"></table></div></div>
+      <div><div class="sub"><b>Favourite victims</b> (3+ games, you score over 50%)</div><div class="tw"><table id="tvic"></table></div></div>
+    </div>
+    <div class="sub" style="margin-top:16px"><b>Results by opponent strength</b></div><div class="tw"><table id="tbucket"></table></div>
   </div>
-  <div id="osum" class="sub"></div>
-  <div class="tw" style="margin-bottom:14px"><table id="tbucket"></table></div>
-  <div class="tw"><table id="topp"></table></div>
-  <div class="sub" style="margin-top:8px">Titles: Lichess provides them per game; for Chess.com they come from its public lists of GM/WGM/IM/WIM/FM/WFM players. There is no API for "famous" players beyond titles.</div>
-</div></div>
+  <div class="sub">Bots and anonymous opponents are excluded. Chess.com titles come from its public GM/WGM/IM/WIM/FM/WFM lists; Lichess gives titles per game. There is no API for "famous" players beyond titles.</div>
+</div>
 
 <script>
 const $=id=>document.getElementById(id);
@@ -304,7 +316,7 @@ $('imp').onchange=async e=>{
   }catch(err){setStatus('Backup import error: '+err.message)}
 };
 
-['date','from','to','speed','color','rated','group','plies','period','mode','topn','amode','fide','offL','offC','hmetric','hsplit','hshared','omin','otitled'].forEach(i=>$(i).onchange=render);
+['date','from','to','speed','color','rated','group','plies','period','mode','topn','amode','fide','offL','offC','hmetric','hcolor'].forEach(i=>$(i).onchange=render);
 
 // ---------- Charting ----------
 function pkey(t,p){
@@ -341,42 +353,49 @@ function ratings(G,periods,idx,p){
     options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},scales:{y:{title:{display:true,text:f?'estimated FIDE':'rating (end of period)'},grid:{color:cs.getPropertyValue('--bd')}},x:{grid:{display:false}}},plugins:{legend:{position:'bottom'}}}});
 }
 
-const DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const dkey=d=>d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate();
 function heat(G){
-  const split=$('hsplit').checked,shared=$('hshared').checked,metric=$('hmetric').value;
-  const groups=split?[...new Set(G.map(accKey))].sort().map(k=>[k.replace(':',' · '),G.filter(g=>accKey(g)===k)]):(G.length?[['All selected accounts',G]]:[]);
-  const T1=G.reduce((m,g)=>g.t>m?g.t:m,0);
-  const grids=groups.map(([n,arr])=>{
-    const c=Array.from({length:7},()=>Array(24).fill(0)),w=Array.from({length:7},()=>Array(24).fill(0)),day={};
-    arr.forEach(g=>{const d=new Date(g.t),r=(d.getDay()+6)%7,h=d.getHours();c[r][h]++;w[r][h]+=g.res==='w'?1:g.res==='d'?.5:0;
-      const k=d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate();day[k]=(day[k]||0)+1});
-    return {n,c,w,day,tot:arr.length};
+  const metric=$('hmetric').value,by=$('hcolor').value==='account';
+  if(!G.length){$('heat').innerHTML='<div class="sub">No games match the filters.</div>';return}
+  const keys=[...new Set(games.map(accKey))].sort(),col=k=>PAL[keys.indexOf(k)%17],used=[...new Set(G.map(accKey))].sort();
+  const c=Array.from({length:7},()=>Array(24).fill(0)),w=Array.from({length:7},()=>Array(24).fill(0)),day={},yc={};
+  G.forEach(g=>{
+    const d=new Date(g.t),r=(d.getDay()+6)%7,hr=d.getHours(),a=accKey(g);
+    c[r][hr]++;w[r][hr]+=g.res==='w'?1:g.res==='d'?.5:0;
+    const o=day[dkey(d)]??={n:0,a:{}};o.n++;o.a[a]=(o.a[a]||0)+1;yc[d.getFullYear()]=(yc[d.getFullYear()]||0)+1;
   });
-  const gmax=Math.max(1,...grids.map(x=>Math.max(...x.c.flat()))),dmax=Math.max(1,...grids.flatMap(x=>Object.values(x.day)));
+  const mx=Math.max(1,...c.flat()),dm=Math.max(1,...Object.values(day).map(o=>o.n));
   let h='';
-  grids.forEach(x=>{
-    const mx=shared?gmax:Math.max(1,...x.c.flat()),dm=shared?dmax:Math.max(1,...Object.values(x.day));
-    h+=`<h3 style="font-size:14px;margin:16px 0 6px">${esc(x.n)} <span class="sub">(${x.tot} games)</span></h3><div class="tw"><table class="hm"><tr><th></th>${[...Array(24).keys()].map(i=>`<th>${i}</th>`).join('')}</tr>`;
-    for(let r=0;r<7;r++){
-      h+=`<tr><th>${DAYS[r]}</th>`;
-      for(let i=0;i<24;i++){
-        const n=x.c[r][i],sc=n?x.w[r][i]/n:0;
-        const bg=!n?'':metric==='games'?`color-mix(in srgb,var(--ac) ${Math.round(100*Math.sqrt(n/mx))}%,transparent)`:`hsl(${Math.round(120*sc)} 60% 45% / ${Math.min(1,n/8).toFixed(2)})`;
-        h+=`<td style="${bg?'background:'+bg:''}" title="${DAYS[r]} ${i}:00, ${n} games${n?', score '+Math.round(100*sc)+'%':''}">${n||''}</td>`;
-      }
-      h+='</tr>';
+  h+=`<h3 class="h" style="margin-top:14px">When you play (weekday × hour)</h3><div class="tw"><table class="hm"><tr><th></th>${[...Array(24).keys()].map(i=>`<th>${i}</th>`).join('')}</tr>`;
+  for(let r=0;r<7;r++){
+    h+=`<tr><th>${DAYS[r]}</th>`;
+    for(let i=0;i<24;i++){
+      const n=c[r][i],sc=n?w[r][i]/n:0;
+      const bg=!n?'':metric==='games'?`color-mix(in srgb,var(--ac) ${Math.round(100*Math.sqrt(n/mx))}%,transparent)`:`hsl(${Math.round(120*sc)} 60% 45% / ${Math.min(1,n/8).toFixed(2)})`;
+      h+=`<td style="${bg?'background:'+bg:''}" title="${DAYS[r]} ${i}:00, ${n} games${n?', score '+Math.round(100*sc)+'%':''}">${n||''}</td>`;
     }
-    h+='</table></div>';
-    const end=new Date(T1);end.setHours(0,0,0,0);
-    const start=new Date(end);start.setDate(start.getDate()-364);start.setDate(start.getDate()-((start.getDay()+6)%7));
-    let cells='';
-    for(const d=new Date(start);d<=end;d.setDate(d.getDate()+1)){
-      const n=x.day[d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate()]||0;
-      cells+=`<i title="${d.toDateString()}: ${n} games" style="${n?'background:color-mix(in srgb,var(--ac) '+Math.round(25+75*n/dm)+'%,transparent)':''}"></i>`;
+    h+='</tr>';
+  }
+  h+='</table></div>';
+  if(by&&used.length>1)h+=`<div class="row" style="margin:14px 0 0">${used.map(k=>`<span style="font-size:13px"><span class="sw" style="background:${col(k)}"></span>${k.replace(':',' · ')}</span>`).join('')}<span class="sub" style="margin:0">(a day split between accounts shows both colours)</span></div>`;
+  const grad=o=>{const e=Object.entries(o.a).sort();if(e.length===1)return col(e[0][0]);let acc=0;
+    return 'linear-gradient(90deg,'+e.map(([k,v])=>{const a=acc/o.n*100;acc+=v;return `${col(k)} ${a.toFixed(1)}% ${(acc/o.n*100).toFixed(1)}%`}).join(',')+')'};
+  for(const y of Object.keys(yc).map(Number).sort((a,b)=>b-a)){
+    const jan1=new Date(y,0,1),start=new Date(y,0,1-((jan1.getDay()+6)%7)),end=new Date(y,11,31),lab=[];
+    let cells='',cnt=0;
+    for(let i=0;;i++){
+      const d=new Date(start.getFullYear(),start.getMonth(),start.getDate()+i);if(d>end)break;
+      cnt++;
+      if(d.getFullYear()!==y){cells+='<i style="visibility:hidden"></i>';continue}
+      if(d.getDate()===1)lab[Math.floor(i/7)]=MON[d.getMonth()];
+      const o=day[dkey(d)];
+      cells+=o?`<i title="${d.toDateString()}: ${o.n} games${by?' ('+Object.entries(o.a).sort().map(([k,v])=>k.replace(':',' · ')+' '+v).join(', ')+')':''}" style="background:${by?grad(o):'var(--ac)'};opacity:${(.3+.7*o.n/dm).toFixed(2)}"></i>`:`<i title="${d.toDateString()}"></i>`;
     }
-    h+=`<div class="sub" style="margin:8px 0 4px">Daily activity, last 12 months (to ${end.toISOString().slice(0,10)})</div><div class="tw"><div class="cal">${cells}</div></div>`;
-  });
-  $('heat').innerHTML=h||'<div class="sub">No games match the filters.</div>';
+    const nc=Math.ceil(cnt/7);
+    h+=`<h3 class="h" style="margin-top:18px">${y} <span class="sub">(${yc[y]} games)</span></h3><div class="tw"><div style="display:flex;gap:6px"><div class="cald"><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span></span></div><div><div class="calm">${Array.from({length:nc},(_,i)=>`<span>${lab[i]||''}</span>`).join('')}</div><div class="cal">${cells}</div></div></div></div>`;
+  }
+  $('heat').innerHTML=h;
 }
 
 let ccT=(()=>{try{const d=JSON.parse(localStorage.getItem('cct')||'null');return d&&Date.now()-d.ts<6048e5?d.map:{}}catch{return {}}})(),ccTried=false;
@@ -391,29 +410,42 @@ async function loadTitled(){
   }catch(e){$('oppnote').textContent='Could not load Chess.com titled lists: '+e.message}
 }
 const titleOf=g=>g.ot||(g.src==='chesscom'?ccT[(g.opp||'').toLowerCase()]||'':'');
+const TR=['GM','WGM','IM','WIM','FM','WFM','CM','WCM','NM','WNM','LM'],tr=t=>{const i=TR.indexOf(t);return i<0?99:i};
+const real=g=>g.opp&&g.ot!=='BOT'&&!['Stockfish AI','Anonymous','?'].includes(g.opp);
+const oLink=(name,src)=>`<a href="${src==='lichess'?'https://lichess.org/@/':'https://www.chess.com/member/'}${encodeURIComponent(name)}" target="_blank" rel="noopener">${esc(name)}</a> <span class="sub">${src==='lichess'?'li':'cc'}</span>`;
+function T(id,head,rows){
+  const num=head.map(x=>x[0]==='#');
+  $(id).innerHTML=rows.length?'<tr>'+head.map((x,i)=>`<th class="${num[i]?'n':''}">${num[i]?x.slice(1):x}</th>`).join('')+'</tr>'+rows.map(r=>'<tr>'+r.map((x,i)=>`<td class="${num[i]?'n':''}">${x}</td>`).join('')+'</tr>').join(''):'<tr><td class="sub">Nothing here yet (older cached games need a full re-sync).</td></tr>';
+}
 function opponents(G){
   if(G.some(g=>g.src==='chesscom'))loadTitled();
-  const minG=+$('omin').value||1,tonly=$('otitled').checked,O={};
-  const B=[[-1e9,-200,'200+ below you'],[-200,-50,'50–200 below you'],[-50,50,'within 50'],[50,200,'50–200 above you'],[200,1e9,'200+ above you']].map(b=>({lo:b[0],hi:b[1],l:b[2],n:0,s:0}));
-  let tn=0,ts=0;
+  const O={},wins=[],loss=[],B=[[-1e9,-200,'200+ below you'],[-200,-50,'50–200 below you'],[-50,50,'within 50'],[50,200,'50–200 above you'],[200,1e9,'200+ above you']].map(b=>({lo:b[0],hi:b[1],l:b[2],n:0,s:0}));
   G.forEach(g=>{
-    if(!g.opp)return;
+    if(!real(g))return;
     const sc=g.res==='w'?1:g.res==='d'?.5:0,ti=titleOf(g),k=g.src+':'+g.opp.toLowerCase();
-    const o=O[k]??={name:g.opp,src:g.src,ti:'',n:0,w:0,d:0,l:0,rs:0,rn:0,ds:0,dn:0,last:0,acc:new Set()};
-    if(ti)o.ti=ti;o.n++;o[g.res]++;if(g.t>o.last)o.last=g.t;o.acc.add(g.user);
-    if(g.or){o.rs+=g.or;o.rn++}
-    if(g.or&&g.r){const d=g.or-g.r;o.ds+=d;o.dn++;const b=B.find(b=>d>=b.lo&&d<b.hi);b.n++;b.s+=sc}
-    if(ti&&ti!=='BOT'){tn++;ts+=sc}
+    const o=O[k]??={name:g.opp,src:g.src,ti:'',n:0,w:0,d:0,l:0,peak:0,last:0};
+    if(ti)o.ti=ti;o.n++;o[g.res]++;if(g.or>o.peak)o.peak=g.or;if(g.t>o.last)o.last=g.t;
+    if(g.or&&g.r){
+      const d=g.or-g.r,b=B.find(b=>d>=b.lo&&d<b.hi);b.n++;b.s+=sc;
+      if(g.res==='w')wins.push({g,d,ti});else if(g.res==='l')loss.push({g,d,ti});
+    }
   });
-  const rows=Object.values(O).filter(o=>o.n>=minG&&(!tonly||(o.ti&&o.ti!=='BOT'))).sort((a,b)=>b.n-a.n||b.last-a.last).slice(0,200);
-  $('osum').textContent=tn?`Against titled players: ${tn} games, ${Math.round(100*ts/tn)}% score.`:'';
-  $('tbucket').innerHTML='<tr><th>Opponent rating vs yours</th><th class="n">Games</th><th class="n">Score</th></tr>'+B.map(b=>`<tr><td>${b.l}</td><td class="n">${b.n}</td><td class="n">${b.n?Math.round(100*b.s/b.n)+'%':'–'}</td></tr>`).join('');
-  let h='<tr><th>Opponent</th><th>Title</th><th class="n">Games</th><th class="n">W / D / L</th><th class="n">Score</th><th class="n">Avg rating</th><th class="n">Avg diff</th><th>Your accounts</th><th>Last played</th></tr>';
-  rows.forEach(o=>{
-    const url=o.src==='lichess'?'https://lichess.org/@/'+encodeURIComponent(o.name):'https://www.chess.com/member/'+encodeURIComponent(o.name);
-    h+=`<tr><td><a href="${url}" target="_blank" rel="noopener">${esc(o.name)}</a> <span class="sub">${o.src==='lichess'?'li':'cc'}</span></td><td>${o.ti?`<span class="tag Active">${esc(o.ti)}</span>`:''}</td><td class="n">${o.n}</td><td class="n">${o.w} / ${o.d} / ${o.l}</td><td class="n">${Math.round(100*(o.w+o.d/2)/o.n)}%</td><td class="n">${o.rn?Math.round(o.rs/o.rn):'–'}</td><td class="n">${o.dn?(o.ds/o.dn>0?'+':'')+Math.round(o.ds/o.dn):'–'}</td><td>${[...o.acc].map(esc).join(', ')}</td><td>${new Date(o.last).toISOString().slice(0,10)}</td></tr>`;
-  });
-  $('topp').innerHTML=rows.length?h:'<tr><td>No opponents match (older cached games need a full re-sync).</td></tr>';
+  const all=Object.values(O),sc=o=>(o.w+o.d/2)/o.n,pct=o=>Math.round(100*sc(o))+'%',wdl=o=>`${o.w} / ${o.d} / ${o.l}`,date=t=>new Date(t).toISOString().slice(0,10);
+  const badge=t=>t?`<span class="tag Active">${esc(t)}</span>`:'';
+  T('ttitled',['Opponent','Title','#Games','#Score','#Peak'],
+    all.filter(o=>o.ti).sort((a,b)=>tr(a.ti)-tr(b.ti)||b.n-a.n||b.peak-a.peak).slice(0,25).map(o=>[oLink(o.name,o.src),badge(o.ti),o.n,pct(o),o.peak||'–']));
+  T('ttop',['Opponent','Title','#Peak','#Games','#Score'],
+    all.filter(o=>o.peak).sort((a,b)=>b.peak-a.peak).slice(0,15).map(o=>[oLink(o.name,o.src),badge(o.ti),o.peak,o.n,pct(o)]));
+  T('tmost',['Opponent','Title','#Games','#W / D / L','#Score','Last played'],
+    all.filter(o=>o.n>=2).sort((a,b)=>b.n-a.n||b.peak-a.peak).slice(0,20).map(o=>[oLink(o.name,o.src),badge(o.ti),o.n,wdl(o),pct(o),date(o.last)]));
+  const gl=x=>[x.g.src==='lichess'?`<a href="https://lichess.org/${x.g.id}" target="_blank" rel="noopener">${date(x.g.t)}</a>`:date(x.g.t),oLink(x.g.opp,x.g.src)+' '+badge(x.ti),x.g.or,x.g.r,(x.d>0?'+':'')+x.d];
+  const gh=['Date','Opponent','#Them','#You','#Gap'];
+  T('tbest',gh,wins.sort((a,b)=>b.d-a.d).slice(0,10).map(gl));
+  T('tworst',gh,loss.sort((a,b)=>a.d-b.d).slice(0,10).map(gl));
+  const mh=['Opponent','#Games','#W / D / L','#Score'],mr=o=>[oLink(o.name,o.src),o.n,wdl(o),pct(o)];
+  T('tnem',mh,all.filter(o=>o.n>=3&&sc(o)<.5).sort((a,b)=>sc(a)-sc(b)||b.n-a.n).slice(0,10).map(mr));
+  T('tvic',mh,all.filter(o=>o.n>=3&&sc(o)>.5).sort((a,b)=>sc(b)-sc(a)||b.n-a.n).slice(0,10).map(mr));
+  T('tbucket',['Opponent rating vs yours','#Games','#Score'],B.map(b=>[b.l,b.n,b.n?Math.round(100*b.s/b.n)+'%':'–']));
 }
 
 let chart2=null;
