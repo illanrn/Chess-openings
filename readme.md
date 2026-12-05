@@ -11,6 +11,10 @@ Add multiple accounts, from several sources, compare, activity heatmap, terrible
 <H3> TAYLORED FOR YOU, A SUB-AVERAGE BULLET PLAYER </H3>
 None of the tryhard bullshit. Get your opening stats grouped by FEN. Sorta. You play your classy queens gambit and the guy goes indian, declined, slav, whatever? Still Queens Gambit afaic at 3 half moves depth.
 
+---
 
-
-<a href="./index.html">Unleash your fool potential</a>
+<p align="center">
+  <a href="./index.html">
+    <img src="https://img.shields.io/badge/🚀_LAUNCH_WEBSITE-Click_Here-6C63FF?style=for-the-badge" />
+  </a>
+</p>
