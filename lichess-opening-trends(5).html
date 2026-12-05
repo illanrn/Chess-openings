@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lichess Opening Trends</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root{--bg:#fafaf8;--fg:#1c1c1a;--mut:#6b6b66;--card:#fff;--bd:#e2e2dc;--ac:#3b6fd4}
+  @media (prefers-color-scheme:dark){:root{--bg:#161614;--fg:#ececE6;--mut:#9a9a92;--card:#1f1f1c;--bd:#33332e;--ac:#7aa2f0}}
+  *{box-sizing:border-box}
+  body{margin:auto;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif;padding:20px;max-width:1200px}
+  h1{font-size:22px;margin:0 0 4px}
+  .sub{color:var(--mut);margin-bottom:16px;font-size:13px}
+  .card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px;margin-bottom:16px}
+  .row{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+  label{display:flex;flex-direction:column;font-size:12px;color:var(--mut);gap:3px}
+  input,select,button,.btn{font:inherit;padding:6px 8px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--fg)}
+  button.p{background:var(--ac);color:#fff;border-color:var(--ac)}
+  button,.btn{cursor:pointer;padding:7px 14px}
+  button:disabled{opacity:.5}
+  #status{color:var(--mut);font-size:13px;margin-top:8px;min-height:18px}
+  .chartwrap{position:relative;height:460px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{padding:6px 8px;border-bottom:1px solid var(--bd);text-align:left}
+  th{color:var(--mut);font-weight:500;font-size:12px}
+  td.n,th.n{text-align:right}
+  .tag{font-size:11px;padding:2px 7px;border-radius:10px;border:1px solid var(--bd)}
+  .Dropped{color:#c0392b;border-color:#c0392b}.New{color:#1e8e4e;border-color:#1e8e4e}.Active{color:var(--ac);border-color:var(--ac)}
+  .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
+  .tw{overflow-x:auto}
+  .hide{display:none}
+  .tab{display:none}.tab.on{display:block}
+  .hm{border-collapse:separate;border-spacing:2px;font-size:10px}
+  .hm td{width:24px;height:22px;text-align:center;padding:0;border:0;border-radius:3px;background:var(--bd);color:var(--fg)}
+  .hm th{font-size:10px;padding:0 3px;border:0;font-weight:400}
+  .cal{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,12px);grid-auto-columns:12px;gap:2px}
+  .cal i{border-radius:2px;background:var(--bd)}
+  a{color:var(--ac)}
+</style>
+</head>
+<body>
+<h1>Lichess Opening Trends</h1>
+<div class="sub">When you pick up openings and when you drop them. Lichess and Chess.com, several accounts, cached in this browser; later syncs only fetch new games.</div>
+
+<div class="card">
+  <div class="row">
+    <label>Site<select id="site"><option value="lichess">Lichess</option><option value="chesscom">Chess.com</option></select></label>
+    <label>Username<input id="user" placeholder="username"></label>
+    <label>Lichess token (optional)<input id="token" type="password" placeholder="lip_… (no scopes)" style="width:140px"></label>
+    <label>Lichess max games (empty = all)<input id="max" type="number" min="1" placeholder="all" style="width:100px"></label>
+    <button id="go" class="p">Add / sync account</button>
+    <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="full"> full re-sync</label>
+    <button id="all">Sync all</button>
+    <label class="btn" style="color:var(--fg);font-size:14px">Import Lichess PGN<input id="pgn" type="file" accept=".pgn,.txt" class="hide"></label>
+    <button id="clr">Remove account data</button>
+    <button id="exp">Export backup</button>
+    <label class="btn" style="color:var(--fg);font-size:14px">Import backup<input id="imp" type="file" accept=".json" multiple class="hide"></label>
+  </div>
+  <div id="status"></div>
+  <div id="notice" class="sub" style="margin:6px 0 0"></div>
+  <div class="row" style="margin-top:10px;align-items:center"><span class="sub" style="margin:0">Visualize:</span><span id="accts" class="row"></span></div>
+</div>
+
+<div class="card hide" id="controls">
+  <div class="row">
+    <label>Date range<select id="date"><option value="all">All time</option><option value="7">Last week</option><option value="30">Last month</option><option value="90">Last 3 months</option><option value="365">Last year</option><option value="1825">Last 5 years</option><option value="custom">Custom…</option></select></label>
+    <label class="hide" id="fromw">From<input id="from" type="date"></label>
+    <label class="hide" id="tow">To<input id="to" type="date"></label>
+    <label>Speed<select id="speed"><option value="all">All</option><option>ultraBullet</option><option>bullet</option><option>blitz</option><option>rapid</option><option>classical</option><option>correspondence</option></select></label>
+    <label>Color<select id="color"><option value="all">Both</option><option value="white">White</option><option value="black">Black</option></select></label>
+    <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="rated"> rated only</label>
+  </div>
+  <div class="row" style="margin-top:12px">
+    <label>Group openings by<select id="group"><option value="family">Lichess family name</option><option value="full">Lichess full name</option><option value="plies">First N half-moves</option></select></label>
+    <label id="pliesw" class="hide">N half-moves (plies)<input id="plies" type="number" value="3" min="1" max="24" style="width:70px"></label>
+    <label>Period<select id="period"><option value="month">Month</option><option value="quarter">Quarter</option><option value="year">Year</option></select></label>
+    <label>Chart<select id="mode"><option value="share">Stacked share (%)</option><option value="count">Stacked games</option><option value="lines">Lines (games)</option></select></label>
+    <label>Top N<input id="topn" type="number" value="8" min="1" max="17" style="width:60px"></label>
+  </div>
+  <div id="hint" class="sub hide" style="margin:8px 0 0">3 plies = 1.d4 d5 2.c4 (merges Queen's Gambit Accepted/Declined). 4 plies adds Black's reply and splits them again.</div>
+</div>
+
+<div class="row hide" id="tabs" style="margin-bottom:14px">
+  <button data-t="openings" class="p">Openings</button><button data-t="accounts">Accounts</button><button data-t="ratings">Ratings</button><button data-t="activity">Activity</button><button data-t="opponents">Opponents</button>
+</div>
+<div class="tab on" data-t="openings">
+<div class="card hide" id="chartcard"><div class="chartwrap"><canvas id="chart"></canvas></div></div>
+<div class="card hide" id="tablecard">
+  <div class="tw"><table id="tbl"></table></div>
+  <div class="sub" style="margin:8px 0 0">Dropped = not played in the most recent ~15% of the selected timeline. New = first played in that window.</div>
+</div>
+
+</div>
+<div class="tab" data-t="accounts">
+<div id="acctnote" class="sub">Select two or more accounts above to compare them.</div>
+<div class="card hide" id="acctcard">
+  <div class="row" style="margin-bottom:8px"><label>Account comparison<select id="amode"><option value="count">Games per period</option><option value="share">Share of games (%)</option></select></label>
+  <span class="sub" style="margin:0">Which account you play more, and when. Uses the filters above; tick 2+ accounts.</span></div>
+  <div class="chartwrap" style="height:300px"><canvas id="chart2"></canvas></div>
+  <div class="tw" style="margin-top:10px"><table id="tbl2"></table></div>
+</div>
+
+
+</div>
+<div class="tab" data-t="ratings"><div class="card">
+  <div class="row" style="margin-bottom:8px">
+    <label>Show<select id="fide"><option value="raw">Site ratings</option><option value="fide">Rough FIDE estimate</option></select></label>
+    <label>Lichess offset<input id="offL" type="number" value="-100" style="width:70px"></label>
+    <label>Chess.com offset<input id="offC" type="number" value="0" style="width:70px"></label>
+  </div>
+  <div class="sub">FIDE estimate = site rating + offset. Online-to-FIDE conversion is contested and varies by level. The Lichess default is a rough forum figure (self-reported FIDE medians were about 78 below blitz and 169 below classical); the Chess.com default is uncalibrated. Set the offsets so the line matches your real FIDE rating if you have one. Last rating of each period is plotted; with Speed = All, each speed is its own line.</div>
+  <div id="rnote" class="sub"></div>
+  <div class="chartwrap" style="height:380px"><canvas id="chart3"></canvas></div>
+</div></div>
+<div class="tab" data-t="activity"><div class="card">
+  <div class="row" style="margin-bottom:6px">
+    <label>Weekday × hour shows<select id="hmetric"><option value="games">Games played</option><option value="score">Score % (green = winning)</option></select></label>
+    <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="hsplit" checked> one heatmap per account</label>
+    <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="hshared" checked> same scale across accounts</label>
+  </div>
+  <div class="sub">Local time of this browser. Uses the filters above and the ticked accounts.</div>
+  <div id="heat"></div>
+</div></div>
+<div class="tab" data-t="opponents"><div class="card">
+  <div class="row" style="margin-bottom:8px">
+    <label>Min games<input id="omin" type="number" value="2" min="1" style="width:70px"></label>
+    <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="otitled"> titled only</label>
+    <span id="oppnote" class="sub" style="margin:0"></span>
+  </div>
+  <div id="osum" class="sub"></div>
+  <div class="tw" style="margin-bottom:14px"><table id="tbucket"></table></div>
+  <div class="tw"><table id="topp"></table></div>
+  <div class="sub" style="margin-top:8px">Titles: Lichess provides them per game; for Chess.com they come from its public lists of GM/WGM/IM/WIM/FM/WFM players. There is no API for "famous" players beyond titles.</div>
+</div></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const PAL=['#3b6fd4','#e07b39','#2a9d8f','#c94f7c','#8e6bbf','#d4a72c','#5aa0d6','#7a9a3a','#b5523b','#4c8c6a','#9a6fb0','#cf6b6b','#6b8fa3','#a3883b','#5d6bb3','#c47f9a','#4fa89a'];
+Chart.defaults.animation=false;Chart.defaults.transitions.active.animation.duration=0;
+let games=[],chart=null;const sel=new Set(),seen=new Set();
+
+// ---------- IndexedDB cache (all accounts in one store) ----------
+const dbp=new Promise((res,rej)=>{const r=indexedDB.open('lot',1);
+  r.onupgradeneeded=()=>{r.result.createObjectStore('games',{keyPath:'key'}).createIndex('user','user')};
+  r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const rq=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const dbEvery=async()=>rq((await dbp).transaction('games').objectStore('games').getAll());
+const dbTx=async fn=>{const db=await dbp;return new Promise((res,rej)=>{const tx=db.transaction('games','readwrite');fn(tx.objectStore('games'));tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})};
+const dbPut=arr=>dbTx(s=>arr.forEach(g=>s.put(g)));
+const dbDel=keys=>dbTx(s=>keys.forEach(k=>s.delete(k)));
+
+const setStatus=t=>$('status').textContent=t;
+const acct=()=>({src:$('site').value,user:$('user').value.trim().toLowerCase()});
+// lichess keys stay "user:id" (compatible with the older cache); chess.com keys are "cc:user:id"
+const mkGame=(src,user,id,t,color,name,moves,res,speed,rated,x={})=>({key:(src==='lichess'?'':'cc:')+user+':'+id,src,user,id,t,color,name:name||'Unknown',moves,res,speed,rated,...x});
+const cut=m=>m.split(' ').slice(0,24).join(' ');
+const cm=s=>cut(s.replace(/\{[^}]*\}/g,'').replace(/\$\d+/g,'').replace(/\d+\.+/g,'').replace(/[!?]+/g,'').replace(/1-0|0-1|1\/2-1\/2|\*/g,'').trim().split(/\s+/).join(' '));
+const maxT=a=>a.reduce((m,g)=>g.t>m?g.t:m,0);
+const full=g=>(g.name||'Unknown').replace(/'/g,'');
+const fam=g=>{const n=full(g);
+  if(g.src==='chesscom'){const m=n.match(/^(.*?(?:Defense|Opening|Game|Attack|System|Gambit(?: Declined| Accepted)?))(?: |$)/);return m?m[1]:n}
+  return n.split(':')[0]};
+async function merge(arr){await dbPut(arr);const m=new Map(games.map(g=>[g.key,g]));arr.forEach(g=>m.set(g.key,g));games=[...m.values()]}
+
+function chips(){
+  const c={};games.forEach(g=>{const k=g.src+':'+g.user;c[k]=(c[k]||0)+1;if(!seen.has(k)){seen.add(k);sel.add(k)}});
+  $('accts').innerHTML=Object.entries(c).map(([k,n])=>`<label style="flex-direction:row;align-items:center;gap:5px;color:var(--fg);font-size:13px"><input type="checkbox" data-k="${k}" ${sel.has(k)?'checked':''}>${k.replace(':',' · ')} (${n})</label>`).join('');
+  $('accts').querySelectorAll('input').forEach(i=>i.onchange=()=>{i.checked?sel.add(i.dataset.k):sel.delete(i.dataset.k);render()});
+}
+function show(){
+  const on=games.length>0;
+  ['controls','tabs','chartcard','tablecard'].forEach(i=>$(i).classList.toggle('hide',!on));
+  if(!on)$('acctcard').classList.add('hide');
+  chips();const miss=games.filter(g=>!g.opp).length;
+  $('notice').textContent=miss?`${miss} cached games have no rating/opponent data (older cache). Tick "full re-sync" and sync those accounts once to fill it in.`:'';
+  if(on)render();else if(chart)chart.destroy();
+}
+
+// ---------- Lichess sync (newest first; saved only after a complete fetch) ----------
+async function syncLichess(user){
+  const mine=games.filter(g=>g.src==='lichess'&&g.user===user),since=mine.length&&!$('full').checked?maxT(mine)+1:0;
+  setStatus(`Lichess ${user}: ${mine.length} cached, fetching newer games…`);
+  const headers={Accept:'application/x-ndjson'},tok=$('token').value.trim();if(tok)headers.Authorization='Bearer '+tok;
+  let url=`https://lichess.org/api/games/user/${encodeURIComponent(user)}?opening=true&moves=true&tags=false&clocks=false&evals=false&since=${since}`;
+  if($('max').value)url+='&max='+$('max').value;
+  const res=await fetch(url,{headers});
+  if(res.status===404)throw new Error('Lichess user not found');
+  if(res.status===429)throw new Error('Lichess rate limit. Wait a minute or add an API token.');
+  if(!res.ok)throw new Error('Lichess HTTP '+res.status);
+  const reader=res.body.getReader(),dec=new TextDecoder(),fresh=[];let buf='';
+  const handle=line=>{
+    if(!line.trim())return;const g=JSON.parse(line);
+    if(!g.opening||g.variant!=='standard')return;
+    const color=g.players.white.user?.name?.toLowerCase()===user?'white':'black';
+    const me=g.players[color],op=g.players[color==='white'?'black':'white'];
+    fresh.push(mkGame('lichess',user,g.id,g.createdAt,color,g.opening.name,cut(g.moves||''),!g.winner?'d':g.winner===color?'w':'l',g.speed,g.rated,{r:me.rating||0,or:op.rating||0,opp:op.user?.name||(op.aiLevel?'Stockfish AI':'Anonymous'),ot:op.user?.title||''}));
+  };
+  for(;;){const {done,value}=await reader.read();if(done)break;
+    buf+=dec.decode(value,{stream:true});const ls=buf.split('\n');buf=ls.pop();ls.forEach(handle);
+    setStatus(`Lichess ${user}: fetched ${fresh.length} new games…`)}
+  handle(buf);await merge(fresh);return fresh.length;
+}
+
+// ---------- Chess.com sync (monthly archives, oldest first, saved per month) ----------
+async function syncChesscom(user){
+  const r=await fetch(`https://api.chess.com/pub/player/${encodeURIComponent(user)}/games/archives`);
+  if(r.status===404)throw new Error('Chess.com user not found');
+  if(!r.ok)throw new Error('Chess.com HTTP '+r.status);
+  let urls=(await r.json()).archives||[];
+  const mine=games.filter(g=>g.src==='chesscom'&&g.user===user);
+  if(mine.length&&!$('full').checked){const d=new Date(maxT(mine)),ym=d.getUTCFullYear()*100+d.getUTCMonth()+1;
+    urls=urls.filter(u=>{const p=u.split('/');return +p[p.length-2]*100+ +p[p.length-1]>=ym})}
+  let n=0;
+  for(const [i,u] of urls.entries()){
+    setStatus(`Chess.com ${user}: month ${i+1}/${urls.length}…`);
+    const mr=await fetch(u);
+    if(mr.status===429)throw new Error('Chess.com rate limit. Try again shortly; months already fetched are saved.');
+    if(!mr.ok)throw new Error('Chess.com HTTP '+mr.status);
+    const out=[];
+    for(const g of (await mr.json()).games||[]){
+      if(g.rules!=='chess')continue;
+      const white=g.white.username.toLowerCase()===user,me=white?g.white:g.black,op=white?g.black:g.white,pgn=g.pgn||'';
+      const tag=k=>(pgn.match(new RegExp('\\['+k+' "([^"]*)"'))||[])[1];
+      let name=(tag('ECOUrl')||g.eco||'').split('/').pop().split('?')[0].replace(/-/g,' ').replace(/\s+\d+\.+.*$/,'').trim()||tag('ECO');
+      const moves=cm(pgn.slice(pgn.indexOf('\n\n')+2));
+      out.push(mkGame('chesscom',user,(g.url||'').split('/').pop()||g.end_time,g.end_time*1000,white?'white':'black',name,moves,
+        me.result==='win'?'w':op.result==='win'?'l':'d',g.time_class==='daily'?'correspondence':g.time_class,!!g.rated,{r:me.rating||0,or:op.rating||0,opp:op.username,ot:''}));
+    }
+    await merge(out);n+=out.length;
+  }
+  return n;
+}
+const syncOne=(src,user)=>src==='lichess'?syncLichess(user):syncChesscom(user);
+
+$('go').onclick=async()=>{
+  const {src,user}=acct();if(!user)return setStatus('Enter a username.');
+  $('go').disabled=true;
+  try{const n=await syncOne(src,user);setStatus(`${src} · ${user}: ${n} games fetched/updated. ${games.length} total cached.`)}
+  catch(e){setStatus('Error: '+e.message)}
+  $('go').disabled=false;$('full').checked=false;show();
+};
+$('all').onclick=async()=>{
+  const list=[...new Set(games.map(g=>g.src+':'+g.user))],errs=[];
+  if(!list.length)return setStatus('No accounts yet.');
+  $('all').disabled=true;
+  for(const k of list){const [src,user]=k.split(':');try{await syncOne(src,user)}catch(e){errs.push(k+': '+e.message)}}
+  setStatus(errs.length?'Errors: '+errs.join(' | '):`Synced ${list.length} accounts. ${games.length} games cached.`);
+  $('all').disabled=false;$('full').checked=false;show();
+};
+
+// ---------- Lichess PGN import ----------
+$('pgn').onchange=async e=>{
+  const f=e.target.files[0],{src,user}=acct();e.target.value='';
+  if(!f)return;
+  if(src!=='lichess'||!user)return setStatus('Choose Lichess and enter your username first (PGN import is Lichess only; Chess.com syncs through its API).');
+  setStatus('Parsing PGN…');
+  try{
+    const text=(await f.text()).replace(/\r/g,''),out=[];
+    for(const chunk of text.split(/\n\n(?=\[Event )/)){
+      const tag=k=>(chunk.match(new RegExp('\\['+k+' "([^"]*)"'))||[])[1];
+      const v=tag('Variant');if(v&&v!=='Standard')continue;
+      const W=(tag('White')||'').toLowerCase(),B=(tag('Black')||'').toLowerCase();
+      if(W!==user&&B!==user)continue;
+      const color=W===user?'white':'black',r=tag('Result');
+      const res=r==='1/2-1/2'?'d':(r==='1-0'||r==='0-1')?((r==='1-0')===(color==='white')?'w':'l'):'d';
+      const [Y,M,D]=(tag('UTCDate')||tag('Date')||'').split('.').map(Number),[h,m,sec]=(tag('UTCTime')||'0:0:0').split(':').map(Number);
+      const t=Date.UTC(Y,M-1,D,h,m,sec);if(isNaN(t))continue;
+      const ev=tag('Event')||'',sp=(ev.match(/ultrabullet|bullet|blitz|rapid|classical|correspondence/i)||['unknown'])[0];
+      out.push(mkGame('lichess',user,(tag('Site')||'').split('/').pop()||('pgn'+t),t,color,tag('Opening'),cm(chunk.slice(chunk.indexOf('\n\n')+2)),res,sp==='ultrabullet'?'ultraBullet':sp.toLowerCase(),/^Rated/i.test(ev),{r:+tag(color==='white'?'WhiteElo':'BlackElo')||0,or:+tag(color==='white'?'BlackElo':'WhiteElo')||0,opp:tag(color==='white'?'Black':'White')||'?',ot:tag(color==='white'?'BlackTitle':'WhiteTitle')||''}));
+    }
+    await merge(out);setStatus(`Imported ${out.length} games. ${games.length} total cached. Press "Add / sync account" to fetch anything newer.`);
+    show();
+  }catch(err){setStatus('PGN error: '+err.message)}
+};
+
+$('clr').onclick=async()=>{
+  const {src,user}=acct(),k=src+':'+user,del=games.filter(g=>g.src===src&&g.user===user);
+  if(!user)return;
+  if(!del.length)return setStatus('No cached games for '+k);
+  if(!confirm(`Delete ${del.length} cached games for ${k}?`))return;
+  await dbDel(del.map(g=>g.key));games=games.filter(g=>!del.includes(g));sel.delete(k);seen.delete(k);
+  setStatus('Removed '+k);show();
+};
+
+// ---------- Backup export / import (JSON, all accounts) ----------
+$('exp').onclick=()=>{
+  if(!games.length)return setStatus('Nothing to export yet.');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify({v:1,games})],{type:'application/json'}));
+  a.download='opening-trends-backup-'+new Date().toISOString().slice(0,10)+'.json';
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  setStatus(`Exported ${games.length} games.`);
+};
+$('imp').onchange=async e=>{
+  const files=[...e.target.files];e.target.value='';let n=0;
+  try{
+    for(const f of files){
+      const d=JSON.parse(await f.text()),arr=Array.isArray(d)?d:d.games;
+      const ok=(arr||[]).filter(g=>g&&g.key&&g.user&&g.t&&typeof g.moves==='string').map(g=>({...g,src:g.src||'lichess'}));
+      await merge(ok);n+=ok.length;
+    }
+    setStatus(`Imported ${n} games from ${files.length} file(s). ${games.length} total cached.`);show();
+  }catch(err){setStatus('Backup import error: '+err.message)}
+};
+
+['date','from','to','speed','color','rated','group','plies','period','mode','topn','amode','fide','offL','offC','hmetric','hsplit','hshared','omin','otitled'].forEach(i=>$(i).onchange=render);
+
+// ---------- Charting ----------
+function pkey(t,p){
+  const d=new Date(t),y=d.getFullYear(),m=d.getMonth();
+  return p==='year'?''+y:p==='quarter'?y+'-Q'+(Math.floor(m/3)+1):y+'-'+String(m+1).padStart(2,'0');
+}
+function periodRange(a,b,p){
+  const out=[],d=new Date(a);d.setDate(1);
+  while(d<=new Date(b)){const k=pkey(d.getTime(),p);if(!out.includes(k))out.push(k);d.setMonth(d.getMonth()+1);}
+  const l=pkey(b,p);if(!out.includes(l))out.push(l);return out;
+}
+const seq=(m,n)=>m.split(' ').slice(0,n).map((x,i)=>i%2?x:(i/2+1)+'.'+x).join(' ');
+
+// ---------- Tabs, ratings, activity heatmap, opponents ----------
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.t===b.dataset.t));
+  document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('p',x===b));
+  render();
+});
+const accKey=g=>g.src+':'+g.user;
+const esc=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function extras(G,periods,idx,p){ratings(G,periods,idx,p);heat(G);opponents(G)}
+
+let chart3=null;
+function ratings(G,periods,idx,p){
+  if(chart3){chart3.destroy();chart3=null}
+  const R=G.filter(g=>g.r>0).sort((a,b)=>a.t-b.t),f=$('fide').value==='fide',sp=$('speed').value;
+  $('rnote').textContent=R.length||!G.length?'':'No rating data cached yet. Tick "full re-sync" and sync your accounts once.';
+  if(!R.length)return;
+  const S={};
+  R.forEach(g=>{const k=accKey(g)+(sp==='all'?' · '+g.speed:'');(S[k]??={src:g.src,d:new Array(periods.length).fill(null)}).d[idx[pkey(g.t,p)]]=g.r});
+  const off=src=>f?(+(src==='lichess'?$('offL').value:$('offC').value)||0):0,cs=getComputedStyle(document.body);
+  chart3=new Chart($('chart3'),{type:'line',data:{labels:periods,datasets:Object.entries(S).sort().map(([k,v],i)=>({label:k.replace(':',' · '),data:v.d.map(x=>x==null?null:x+off(v.src)),borderColor:PAL[i%17],backgroundColor:PAL[i%17],spanGaps:true,tension:.15,borderWidth:2,pointRadius:periods.length>60?0:2}))},
+    options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},scales:{y:{title:{display:true,text:f?'estimated FIDE':'rating (end of period)'},grid:{color:cs.getPropertyValue('--bd')}},x:{grid:{display:false}}},plugins:{legend:{position:'bottom'}}}});
+}
+
+const DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+function heat(G){
+  const split=$('hsplit').checked,shared=$('hshared').checked,metric=$('hmetric').value;
+  const groups=split?[...new Set(G.map(accKey))].sort().map(k=>[k.replace(':',' · '),G.filter(g=>accKey(g)===k)]):(G.length?[['All selected accounts',G]]:[]);
+  const T1=G.reduce((m,g)=>g.t>m?g.t:m,0);
+  const grids=groups.map(([n,arr])=>{
+    const c=Array.from({length:7},()=>Array(24).fill(0)),w=Array.from({length:7},()=>Array(24).fill(0)),day={};
+    arr.forEach(g=>{const d=new Date(g.t),r=(d.getDay()+6)%7,h=d.getHours();c[r][h]++;w[r][h]+=g.res==='w'?1:g.res==='d'?.5:0;
+      const k=d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate();day[k]=(day[k]||0)+1});
+    return {n,c,w,day,tot:arr.length};
+  });
+  const gmax=Math.max(1,...grids.map(x=>Math.max(...x.c.flat()))),dmax=Math.max(1,...grids.flatMap(x=>Object.values(x.day)));
+  let h='';
+  grids.forEach(x=>{
+    const mx=shared?gmax:Math.max(1,...x.c.flat()),dm=shared?dmax:Math.max(1,...Object.values(x.day));
+    h+=`<h3 style="font-size:14px;margin:16px 0 6px">${esc(x.n)} <span class="sub">(${x.tot} games)</span></h3><div class="tw"><table class="hm"><tr><th></th>${[...Array(24).keys()].map(i=>`<th>${i}</th>`).join('')}</tr>`;
+    for(let r=0;r<7;r++){
+      h+=`<tr><th>${DAYS[r]}</th>`;
+      for(let i=0;i<24;i++){
+        const n=x.c[r][i],sc=n?x.w[r][i]/n:0;
+        const bg=!n?'':metric==='games'?`color-mix(in srgb,var(--ac) ${Math.round(100*Math.sqrt(n/mx))}%,transparent)`:`hsl(${Math.round(120*sc)} 60% 45% / ${Math.min(1,n/8).toFixed(2)})`;
+        h+=`<td style="${bg?'background:'+bg:''}" title="${DAYS[r]} ${i}:00, ${n} games${n?', score '+Math.round(100*sc)+'%':''}">${n||''}</td>`;
+      }
+      h+='</tr>';
+    }
+    h+='</table></div>';
+    const end=new Date(T1);end.setHours(0,0,0,0);
+    const start=new Date(end);start.setDate(start.getDate()-364);start.setDate(start.getDate()-((start.getDay()+6)%7));
+    let cells='';
+    for(const d=new Date(start);d<=end;d.setDate(d.getDate()+1)){
+      const n=x.day[d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate()]||0;
+      cells+=`<i title="${d.toDateString()}: ${n} games" style="${n?'background:color-mix(in srgb,var(--ac) '+Math.round(25+75*n/dm)+'%,transparent)':''}"></i>`;
+    }
+    h+=`<div class="sub" style="margin:8px 0 4px">Daily activity, last 12 months (to ${end.toISOString().slice(0,10)})</div><div class="tw"><div class="cal">${cells}</div></div>`;
+  });
+  $('heat').innerHTML=h||'<div class="sub">No games match the filters.</div>';
+}
+
+let ccT=(()=>{try{const d=JSON.parse(localStorage.getItem('cct')||'null');return d&&Date.now()-d.ts<6048e5?d.map:{}}catch{return {}}})(),ccTried=false;
+async function loadTitled(){
+  if(ccTried||Object.keys(ccT).length)return;ccTried=true;
+  $('oppnote').textContent='Loading Chess.com titled-player lists…';
+  try{
+    const map={};
+    for(const t of ['GM','WGM','IM','WIM','FM','WFM']){const r=await fetch('https://api.chess.com/pub/titled/'+t);if(!r.ok)continue;(await r.json()).players.forEach(u=>map[u.toLowerCase()]=t)}
+    ccT=map;try{localStorage.setItem('cct',JSON.stringify({ts:Date.now(),map}))}catch{}
+    $('oppnote').textContent='';render();
+  }catch(e){$('oppnote').textContent='Could not load Chess.com titled lists: '+e.message}
+}
+const titleOf=g=>g.ot||(g.src==='chesscom'?ccT[(g.opp||'').toLowerCase()]||'':'');
+function opponents(G){
+  if(G.some(g=>g.src==='chesscom'))loadTitled();
+  const minG=+$('omin').value||1,tonly=$('otitled').checked,O={};
+  const B=[[-1e9,-200,'200+ below you'],[-200,-50,'50–200 below you'],[-50,50,'within 50'],[50,200,'50–200 above you'],[200,1e9,'200+ above you']].map(b=>({lo:b[0],hi:b[1],l:b[2],n:0,s:0}));
+  let tn=0,ts=0;
+  G.forEach(g=>{
+    if(!g.opp)return;
+    const sc=g.res==='w'?1:g.res==='d'?.5:0,ti=titleOf(g),k=g.src+':'+g.opp.toLowerCase();
+    const o=O[k]??={name:g.opp,src:g.src,ti:'',n:0,w:0,d:0,l:0,rs:0,rn:0,ds:0,dn:0,last:0,acc:new Set()};
+    if(ti)o.ti=ti;o.n++;o[g.res]++;if(g.t>o.last)o.last=g.t;o.acc.add(g.user);
+    if(g.or){o.rs+=g.or;o.rn++}
+    if(g.or&&g.r){const d=g.or-g.r;o.ds+=d;o.dn++;const b=B.find(b=>d>=b.lo&&d<b.hi);b.n++;b.s+=sc}
+    if(ti&&ti!=='BOT'){tn++;ts+=sc}
+  });
+  const rows=Object.values(O).filter(o=>o.n>=minG&&(!tonly||(o.ti&&o.ti!=='BOT'))).sort((a,b)=>b.n-a.n||b.last-a.last).slice(0,200);
+  $('osum').textContent=tn?`Against titled players: ${tn} games, ${Math.round(100*ts/tn)}% score.`:'';
+  $('tbucket').innerHTML='<tr><th>Opponent rating vs yours</th><th class="n">Games</th><th class="n">Score</th></tr>'+B.map(b=>`<tr><td>${b.l}</td><td class="n">${b.n}</td><td class="n">${b.n?Math.round(100*b.s/b.n)+'%':'–'}</td></tr>`).join('');
+  let h='<tr><th>Opponent</th><th>Title</th><th class="n">Games</th><th class="n">W / D / L</th><th class="n">Score</th><th class="n">Avg rating</th><th class="n">Avg diff</th><th>Your accounts</th><th>Last played</th></tr>';
+  rows.forEach(o=>{
+    const url=o.src==='lichess'?'https://lichess.org/@/'+encodeURIComponent(o.name):'https://www.chess.com/member/'+encodeURIComponent(o.name);
+    h+=`<tr><td><a href="${url}" target="_blank" rel="noopener">${esc(o.name)}</a> <span class="sub">${o.src==='lichess'?'li':'cc'}</span></td><td>${o.ti?`<span class="tag Active">${esc(o.ti)}</span>`:''}</td><td class="n">${o.n}</td><td class="n">${o.w} / ${o.d} / ${o.l}</td><td class="n">${Math.round(100*(o.w+o.d/2)/o.n)}%</td><td class="n">${o.rn?Math.round(o.rs/o.rn):'–'}</td><td class="n">${o.dn?(o.ds/o.dn>0?'+':'')+Math.round(o.ds/o.dn):'–'}</td><td>${[...o.acc].map(esc).join(', ')}</td><td>${new Date(o.last).toISOString().slice(0,10)}</td></tr>`;
+  });
+  $('topp').innerHTML=rows.length?h:'<tr><td>No opponents match (older cached games need a full re-sync).</td></tr>';
+}
+
+let chart2=null;
+function compare(G,periods,idx,p){
+  const keys=[...new Set(G.map(g=>g.src+':'+g.user))].sort();
+  $('acctcard').classList.toggle('hide',keys.length<2);$('acctnote').classList.toggle('hide',keys.length>=2);
+  if(chart2){chart2.destroy();chart2=null}
+  if(keys.length<2)return;
+  const A=Object.fromEntries(keys.map(k=>[k,{c:new Array(periods.length).fill(0),w:0,tot:0,t0:Infinity,t1:0}]));
+  G.forEach(g=>{const a=A[g.src+':'+g.user];a.c[idx[pkey(g.t,p)]]++;a.tot++;if(g.res==='w')a.w++;a.t0=Math.min(a.t0,g.t);a.t1=Math.max(a.t1,g.t)});
+  const totals=periods.map((_,i)=>keys.reduce((s,k)=>s+A[k].c[i],0)),share=$('amode').value==='share',cs=getComputedStyle(document.body);
+  chart2=new Chart($('chart2'),{type:'bar',data:{labels:periods,datasets:keys.map((k,i)=>({label:k.replace(':',' · '),backgroundColor:PAL[i%17],data:A[k].c.map((v,j)=>share?(totals[j]?100*v/totals[j]:0):v)}))},
+    options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+      scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,max:share?100:undefined,title:{display:true,text:share?'% of games':'games'},grid:{color:cs.getPropertyValue('--bd')}}},
+      plugins:{legend:{position:'bottom'},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${share?c.raw.toFixed(1)+'%':c.raw}`}}}}});
+  const fmt=t=>new Date(t).toISOString().slice(0,10);
+  let h='<tr><th>Account</th><th class="n">Games</th><th class="n">Share</th><th class="n">Win %</th><th>First game</th><th>Last game</th><th>Busiest period</th></tr>';
+  keys.forEach((k,i)=>{const a=A[k],pk=a.c.indexOf(Math.max(...a.c));
+    h+=`<tr><td><span class="sw" style="background:${PAL[i%17]}"></span>${k.replace(':',' · ')}</td><td class="n">${a.tot}</td><td class="n">${(100*a.tot/G.length).toFixed(0)}%</td><td class="n">${(100*a.w/a.tot).toFixed(0)}%</td><td>${fmt(a.t0)}</td><td>${fmt(a.t1)}</td><td>${periods[pk]} (${a.c[pk]})</td></tr>`});
+  $('tbl2').innerHTML=h;
+}
+function render(){
+  if(!games.length)return;
+  const dr=$('date').value;
+  $('fromw').classList.toggle('hide',dr!=='custom');$('tow').classList.toggle('hide',dr!=='custom');
+  const gm=$('group').value;$('pliesw').classList.toggle('hide',gm!=='plies');$('hint').classList.toggle('hide',gm!=='plies');
+  let from=0,to=Infinity;
+  if(dr==='custom'){from=$('from').value?new Date($('from').value).getTime():0;to=$('to').value?new Date($('to').value).getTime()+864e5:Infinity}
+  else if(dr!=='all')from=Date.now()-(+dr)*864e5;
+  const col=$('color').value,sp=$('speed').value,ro=$('rated').checked,P=+$('plies').value||3,p=$('period').value,mode=$('mode').value,N=+$('topn').value||8;
+  const G=games.filter(g=>sel.has(g.src+':'+g.user)&&g.t>=from&&g.t<=to&&(col==='all'||g.color===col)&&(sp==='all'||g.speed===sp)&&(!ro||g.rated));
+  if(!G.length){extras([],[],{},p);$('acctcard').classList.add('hide');if(chart)chart.destroy();$('tbl').innerHTML='<tr><td>No games match these filters.</td></tr>';return}
+  const key=g=>gm==='family'?fam(g):gm==='full'?full(g):seq(g.moves,P);
+  const tmin=Math.min(...G.map(g=>g.t)),tmax=Math.max(...G.map(g=>g.t));
+  const periods=periodRange(tmin,tmax,p),idx=Object.fromEntries(periods.map((k,i)=>[k,i]));
+  const ops={},totals=new Array(periods.length).fill(0);
+  G.forEach(g=>{
+    const k=key(g),i=idx[pkey(g.t,p)];
+    const o=ops[k]??={name:k,c:new Array(periods.length).fill(0),w:0,d:0,l:0,tot:0,fam:{}};
+    o.c[i]++;o[g.res]++;o.tot++;totals[i]++;const f=fam(g);o.fam[f]=(o.fam[f]||0)+1;
+  });
+  const list=Object.values(ops).sort((a,b)=>b.tot-a.tot);
+  list.forEach(o=>{o.label=gm==='plies'?o.name+' — '+Object.entries(o.fam).sort((a,b)=>b[1]-a[1])[0][0]:o.name});
+  const top=list.slice(0,N),rest=list.slice(N),colorOf={};
+  top.forEach((o,i)=>colorOf[o.name]=PAL[i%17]);
+  const sets=top.map(o=>({label:o.label,data:o.c,color:colorOf[o.name]}));
+  if(rest.length&&mode!=='lines')sets.push({label:'Other',data:periods.map((_,i)=>rest.reduce((s,o)=>s+o.c[i],0)),color:'#999'});
+  const share=mode==='share';
+  const datasets=sets.map(s=>({label:s.label,borderColor:s.color,backgroundColor:s.color+(mode==='lines'?'':'cc'),
+    fill:mode!=='lines',borderWidth:mode==='lines'?2:1,pointRadius:periods.length>60?0:2,tension:.25,
+    data:share?s.data.map((v,i)=>totals[i]?100*v/totals[i]:0):s.data}));
+  if(chart)chart.destroy();
+  const cs=getComputedStyle(document.body);Chart.defaults.color=cs.getPropertyValue('--mut');
+  chart=new Chart($('chart'),{type:'line',data:{labels:periods,datasets},options:{
+    responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+    scales:{y:{stacked:mode!=='lines',max:share?100:undefined,title:{display:true,text:share?'% of games':'games'},grid:{color:cs.getPropertyValue('--bd')}},x:{grid:{display:false}}},
+    plugins:{legend:{position:'bottom'},tooltip:{itemSort:(a,b)=>b.raw-a.raw,callbacks:{label:c=>`${c.dataset.label}: ${share?c.raw.toFixed(1)+'%':c.raw}`}}}}});
+  const n=periods.length,win=Math.max(2,Math.ceil(n*.15));
+  let h='<tr><th>Opening</th><th class="n">Games</th><th class="n">Win %</th><th>First played</th><th>Last played</th><th>Peak</th><th>Status</th></tr>';
+  list.slice(0,40).forEach(o=>{
+    const first=o.c.findIndex(v=>v>0),last=n-1-[...o.c].reverse().findIndex(v=>v>0),peak=o.c.indexOf(Math.max(...o.c));
+    let st='Active';if(n>3){if(last<n-win)st='Dropped';else if(first>=n-win)st='New';}
+    h+=`<tr><td><span class="sw" style="background:${colorOf[o.name]||'transparent'}"></span>${o.label}</td><td class="n">${o.tot}</td><td class="n">${(100*o.w/o.tot).toFixed(0)}%</td><td>${periods[first]}</td><td>${periods[last]}</td><td>${periods[peak]} (${o.c[peak]})</td><td><span class="tag ${st}">${st}</span></td></tr>`;
+  });
+  $('tbl').innerHTML=h;
+  compare(G,periods,idx,p);
+  extras(G,periods,idx,p);
+}
+(async()=>{games=await dbEvery();games.forEach(g=>g.src??='lichess');if(games.length){setStatus(games.length+' games loaded from cache.');show()}})();
+</script>
+</body>
+</html>
