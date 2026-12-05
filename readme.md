@@ -15,6 +15,6 @@ None of the tryhard bullshit. Get your opening stats grouped by FEN. Sorta. You 
 
 <p align="center">
   <a href="./index.html">
-    <img src="https://img.shields.io/badge/🚀_LAUNCH_WEBSITE-Click_Here-6C63FF?style=for-the-badge" />
+    <img src="https://img.shields.io/badge/Unlock your fool potential-6C63FF?style=for-the-badge" />
   </a>
 </p>
