@@ -1,4 +1,4 @@
-<H1> SMART OPENING EXPLORER WITH AGENTIC AI AND ALGORITHMS AND BITCOIN (?) </H1>
+<H1> Smarter Opening explorer with Agentic AI, algorithms, big data, ... blockchain still cool? datacenters? </H1>
 Claude AI proudly presents the latest submission to AI-Slop of the Year.
 This entry features a wacky opening explorer, and yet, better than all those online tryhard ones that will divide an italian game in more variants than Italy has provinces.
 
