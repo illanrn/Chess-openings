@@ -1,18 +1,8 @@
 /* Opening Trends. Chart colours: edit PAL below. Everything runs in the browser; games are cached in IndexedDB. */
-const $=id=>document.getElementById(id);
 const PAL=['#3b6fd4','#e07b39','#2a9d8f','#c94f7c','#8e6bbf','#d4a72c','#5aa0d6','#7a9a3a','#b5523b','#4c8c6a','#9a6fb0','#cf6b6b','#6b8fa3','#a3883b','#5d6bb3','#c47f9a','#4fa89a'];
 Chart.defaults.animation=false;Chart.defaults.transitions.active.animation.duration=0;
 let games=[],chart=null;const sel=new Set(),seen=new Set();
 
-// ---------- IndexedDB cache (all accounts in one store) ----------
-const dbp=new Promise((res,rej)=>{const r=indexedDB.open('lot',1);
-  r.onupgradeneeded=()=>{r.result.createObjectStore('games',{keyPath:'key'}).createIndex('user','user')};
-  r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
-const rq=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
-const dbEvery=async()=>rq((await dbp).transaction('games').objectStore('games').getAll());
-const dbTx=async fn=>{const db=await dbp;return new Promise((res,rej)=>{const tx=db.transaction('games','readwrite');fn(tx.objectStore('games'));tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})};
-const dbPut=arr=>dbTx(s=>arr.forEach(g=>s.put(g)));
-const dbDel=keys=>dbTx(s=>keys.forEach(k=>s.delete(k)));
 
 const setStatus=t=>$('status').textContent=t;
 const acct=()=>({src:$('site').value,user:$('user').value.trim().toLowerCase()});
@@ -21,10 +11,6 @@ const mkGame=(src,user,id,t,color,name,moves,res,speed,rated,x={})=>({key:(src==
 const cut=m=>m.split(' ').slice(0,24).join(' ');
 const cm=s=>cut(s.replace(/\{[^}]*\}/g,'').replace(/\$\d+/g,'').replace(/\d+\.+/g,'').replace(/[!?]+/g,'').replace(/1-0|0-1|1\/2-1\/2|\*/g,'').trim().split(/\s+/).join(' '));
 const maxT=a=>a.reduce((m,g)=>g.t>m?g.t:m,0);
-const full=g=>(g.name||'Unknown').replace(/'/g,'');
-const fam=g=>{const n=full(g);
-  if(g.src==='chesscom'){const m=n.match(/^(.*?(?:Defense|Opening|Game|Attack|System|Gambit(?: Declined| Accepted)?))(?: |$)/);return m?m[1]:n}
-  return n.split(':')[0]};
 async function merge(arr){await dbPut(arr);const m=new Map(games.map(g=>[g.key,g]));arr.forEach(g=>m.set(g.key,g));games=[...m.values()]}
 
 function chips(){
@@ -58,7 +44,7 @@ async function syncLichess(user){
     if(!g.opening||g.variant!=='standard')return;
     const color=g.players.white.user?.name?.toLowerCase()===user?'white':'black';
     const me=g.players[color],op=g.players[color==='white'?'black':'white'];
-    fresh.push(mkGame('lichess',user,g.id,g.createdAt,color,g.opening.name,cut(g.moves||''),!g.winner?'d':g.winner===color?'w':'l',g.speed,g.rated,{r:me.rating||0,or:op.rating||0,opp:op.user?.name||(op.aiLevel?'Stockfish AI':'Anonymous'),ot:op.user?.title||'',tc:g.clock?g.clock.initial+'+'+g.clock.increment:''}));
+    fresh.push(mkGame('lichess',user,g.id,g.createdAt,color,g.opening.name,cut(g.moves||''),!g.winner?'d':g.winner===color?'w':'l',g.speed,g.rated,{r:me.rating||0,or:op.rating||0,opp:op.user?.name||(op.aiLevel?'Stockfish AI':'Anonymous'),ot:op.user?.title||'',tc:g.clock?g.clock.initial+'+'+g.clock.increment:'',dur:g.clock&&g.lastMoveAt?okDur((g.lastMoveAt-g.createdAt)/1000):undefined}));
   };
   for(;;){const {done,value}=await reader.read();if(done)break;
     buf+=dec.decode(value,{stream:true});const ls=buf.split('\n');buf=ls.pop();ls.forEach(handle);
@@ -89,7 +75,7 @@ async function syncChesscom(user){
       let name=(tag('ECOUrl')||g.eco||'').split('/').pop().split('?')[0].replace(/-/g,' ').replace(/\s+\d+\.+.*$/,'').trim()||tag('ECO');
       const moves=cm(pgn.slice(pgn.indexOf('\n\n')+2));
       out.push(mkGame('chesscom',user,(g.url||'').split('/').pop()||g.end_time,g.end_time*1000,white?'white':'black',name,moves,
-        me.result==='win'?'w':op.result==='win'?'l':'d',g.time_class==='daily'?'correspondence':g.time_class,!!g.rated,{r:me.rating||0,or:op.rating||0,opp:op.username,ot:'',tc:normTc(g.time_control),u:g.url||''}));
+        me.result==='win'?'w':op.result==='win'?'l':'d',g.time_class==='daily'?'correspondence':g.time_class,!!g.rated,{r:me.rating||0,or:op.rating||0,opp:op.username,ot:'',tc:normTc(g.time_control),u:g.url||'',dur:g.time_class==='daily'?undefined:okDur(g.end_time-pgnStart(tag('UTCDate'),tag('UTCTime'))/1000)}));
     }
     await merge(out);n+=out.length;
   }
@@ -168,7 +154,7 @@ $('imp').onchange=async e=>{
   }catch(err){setStatus('Backup import error: '+err.message)}
 };
 
-['date','from','to','speed','color','rated','group','plies','period','mode','topn','amode','rscale','ragg','radj','hmetric','hcolor','tcmode','ca0','ca1','cb0','cb1','yyear'].forEach(i=>$(i).onchange=render);
+['date','from','to','speed','color','rated','group','plies','period','mode','topn','amode','rscale','ragg','radj','hcolor','tcmode','ca0','ca1','cb0','cb1'].forEach(i=>$(i).onchange=render);
 
 // ---------- Charting ----------
 function pkey(t,p){
@@ -188,9 +174,7 @@ document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('p',x===b));
   render();
 });
-const accKey=g=>g.src+':'+g.user;
-const esc=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function extras(G,periods,idx,p,GR,GN,kf){ratings(GR,p);tcmix(GR,p);heat(G);opponents(G);compareTab(GN,kf);yir(kf)}
+function extras(G,periods,idx,p,GR,GN,kf){ratings(GR,p);tcmix(GR,p);heat(G);opponents(G);compareTab(GN,kf)}
 
 let chart3=null;const rsp=new Set();let rspInit=false;
 // Universal rating converter, ChessDojo / NoseKnowsAll, Sept 2024 (Lichess classical, Chess.com rapid, FIDE standard)
@@ -235,34 +219,34 @@ function ratings(GR,p){
     options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},scales:{y:{title:{display:true,text:ttl},grid:{color:cs.getPropertyValue('--bd')}},x:{grid:{display:false}}},plugins:{legend:{position:'bottom'}}}});
 }
 
-const DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-const dkey=d=>d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate();
 function heat(G){
-  const metric=$('hmetric').value,by=$('hcolor').value==='account';
+  const mode=$('hcolor').value;   // intensity | account | score: applies to BOTH graphics
   if(!G.length){$('heat').innerHTML='<div class="sub">No games match the filters.</div>';return}
   const keys=[...new Set(games.map(accKey))].sort(),col=k=>PAL[keys.indexOf(k)%17],used=[...new Set(G.map(accKey))].sort();
-  const c=Array.from({length:7},()=>Array(24).fill(0)),w=Array.from({length:7},()=>Array(24).fill(0)),day={},yc={};
-  G.forEach(g=>{
-    const d=new Date(g.t),r=(d.getDay()+6)%7,hr=d.getHours(),a=accKey(g);
-    c[r][hr]++;w[r][hr]+=g.res==='w'?1:g.res==='d'?.5:0;
-    const o=day[dkey(d)]??={n:0,a:{}};o.n++;o.a[a]=(o.a[a]||0)+1;yc[d.getFullYear()]=(yc[d.getFullYear()]||0)+1;
-  });
-  const mx=Math.max(1,...c.flat()),dm=Math.max(1,...Object.values(day).map(o=>o.n));
+  const mk=()=>({n:0,w:0,a:{}}),cell=Array.from({length:7},()=>Array.from({length:24},mk)),day={},yc={};
+  const bump=(o,g)=>{o.n++;o.w+=g.res==='w'?1:g.res==='d'?.5:0;const a=accKey(g);o.a[a]=(o.a[a]||0)+1};
+  G.forEach(g=>{const d=new Date(g.t);bump(cell[(d.getDay()+6)%7][d.getHours()],g);bump(day[dkey(d)]??=mk(),g);yc[d.getFullYear()]=(yc[d.getFullYear()]||0)+1});
+  const mx=Math.max(1,...cell.flat().map(o=>o.n)),dm=Math.max(1,...Object.values(day).map(o=>o.n));
+  const paint=(o,m)=>{
+    const x=Math.round(25+75*Math.sqrt(o.n/m));
+    if(mode==='score')return `hsl(${Math.round(120*o.w/o.n)} 60% 45% / ${Math.min(1,.35+.12*o.n).toFixed(2)})`;
+    if(mode==='account'){
+      const e=Object.entries(o.a).sort();if(e.length===1)return `color-mix(in srgb,${col(e[0][0])} ${x}%,transparent)`;
+      let acc=0;return 'linear-gradient(90deg,'+e.map(([k,v])=>{const a=acc/o.n*100;acc+=v;return `color-mix(in srgb,${col(k)} ${x}%,transparent) ${a.toFixed(1)}% ${(acc/o.n*100).toFixed(1)}%`}).join(',')+')';
+    }
+    return `color-mix(in srgb,var(--ac) ${x}%,transparent)`;
+  };
+  const tip=o=>`${o.n} games, score ${Math.round(100*o.w/o.n)}%`+(mode==='account'?' ('+Object.entries(o.a).sort().map(([k,v])=>k.replace(':',' · ')+' '+v).join(', ')+')':'');
   let h='';
+  if(mode==='account'&&used.length>1)h+=`<div class="row" style="margin:10px 0 0">${used.map(k=>`<span style="font-size:13px"><span class="sw" style="background:${col(k)}"></span>${k.replace(':',' · ')}</span>`).join('')}<span class="sub" style="margin:0">(a cell shared by several accounts shows each colour)</span></div>`;
+  if(mode==='score')h+='<div class="sub" style="margin:10px 0 0">Green = winning, red = losing. Faint cells have few games.</div>';
   h+=`<h3 class="h" style="margin-top:14px">When you play (weekday × hour)</h3><div class="tw"><table class="hm"><tr><th></th>${[...Array(24).keys()].map(i=>`<th>${i}</th>`).join('')}</tr>`;
   for(let r=0;r<7;r++){
     h+=`<tr><th>${DAYS[r]}</th>`;
-    for(let i=0;i<24;i++){
-      const n=c[r][i],sc=n?w[r][i]/n:0;
-      const bg=!n?'':metric==='games'?`color-mix(in srgb,var(--ac) ${Math.round(100*Math.sqrt(n/mx))}%,transparent)`:`hsl(${Math.round(120*sc)} 60% 45% / ${Math.min(1,n/8).toFixed(2)})`;
-      h+=`<td style="${bg?'background:'+bg:''}" title="${DAYS[r]} ${i}:00, ${n} games${n?', score '+Math.round(100*sc)+'%':''}">${n||''}</td>`;
-    }
+    for(let i=0;i<24;i++){const o=cell[r][i];h+=o.n?`<td style="background:${paint(o,mx)}" title="${DAYS[r]} ${i}:00, ${tip(o)}">${o.n}</td>`:'<td></td>'}
     h+='</tr>';
   }
   h+='</table></div>';
-  if(by&&used.length>1)h+=`<div class="row" style="margin:14px 0 0">${used.map(k=>`<span style="font-size:13px"><span class="sw" style="background:${col(k)}"></span>${k.replace(':',' · ')}</span>`).join('')}<span class="sub" style="margin:0">(a day split between accounts shows both colours)</span></div>`;
-  const grad=o=>{const e=Object.entries(o.a).sort();if(e.length===1)return col(e[0][0]);let acc=0;
-    return 'linear-gradient(90deg,'+e.map(([k,v])=>{const a=acc/o.n*100;acc+=v;return `${col(k)} ${a.toFixed(1)}% ${(acc/o.n*100).toFixed(1)}%`}).join(',')+')'};
   for(const y of Object.keys(yc).map(Number).sort((a,b)=>b-a)){
     const jan1=new Date(y,0,1),start=new Date(y,0,1-((jan1.getDay()+6)%7)),end=new Date(y,11,31),lab=[];
     let cells='',cnt=0;
@@ -272,7 +256,7 @@ function heat(G){
       if(d.getFullYear()!==y){cells+='<i style="visibility:hidden"></i>';continue}
       if(d.getDate()===1)lab[Math.floor(i/7)]=MON[d.getMonth()];
       const o=day[dkey(d)];
-      cells+=o?`<i title="${d.toDateString()}: ${o.n} games${by?' ('+Object.entries(o.a).sort().map(([k,v])=>k.replace(':',' · ')+' '+v).join(', ')+')':''}" style="background:${by?grad(o):'var(--ac)'};opacity:${(.3+.7*o.n/dm).toFixed(2)}"></i>`:`<i title="${d.toDateString()}"></i>`;
+      cells+=o?`<i title="${d.toDateString()}: ${tip(o)}" style="background:${paint(o,dm)}"></i>`:`<i title="${d.toDateString()}"></i>`;
     }
     const nc=Math.ceil(cnt/7);
     h+=`<h3 class="h" style="margin-top:18px">${y} <span class="sub">(${yc[y]} games)</span></h3><div class="tw"><div style="display:flex;gap:6px"><div class="cald"><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span></span></div><div><div class="calm">${Array.from({length:nc},(_,i)=>`<span>${lab[i]||''}</span>`).join('')}</div><div class="cal">${cells}</div></div></div></div>`;
@@ -293,8 +277,6 @@ async function loadTitled(){
 }
 const titleOf=g=>g.ot||(g.src==='chesscom'?ccT[(g.opp||'').toLowerCase()]||'':'');
 const TR=['GM','WGM','IM','WIM','FM','WFM','CM','WCM','NM','WNM','LM'],tr=t=>{const i=TR.indexOf(t);return i<0?99:i};
-const real=g=>g.opp&&g.ot!=='BOT'&&!['Stockfish AI','Anonymous','?'].includes(g.opp);
-const oLink=(name,src)=>`<a href="${src==='lichess'?'https://lichess.org/@/':'https://www.chess.com/member/'}${encodeURIComponent(name)}" target="_blank" rel="noopener">${esc(name)}</a> <span class="src ${src==='lichess'?'li':'cc'}">${src==='lichess'?'Lichess':'Chess.com'}</span>`;
 function T(id,head,rows){
   const num=head.map(x=>x[0]==='#');
   $(id).innerHTML=rows.length?'<tr>'+head.map((x,i)=>`<th class="${num[i]?'n':''}">${num[i]?x.slice(1):x}</th>`).join('')+'</tr>'+rows.map(r=>'<tr>'+r.map((x,i)=>`<td class="${num[i]?'n':''}">${x}</td>`).join('')+'</tr>').join(''):'<tr><td class="sub">Nothing here yet (older cached games need a full re-sync).</td></tr>';
@@ -313,7 +295,7 @@ function opponents(G){
     }
   });
   const all=Object.values(O),sc=o=>(o.w+o.d/2)/o.n,pct=o=>Math.round(100*sc(o))+'%',wdl=o=>`${o.w} / ${o.d} / ${o.l}`,date=t=>new Date(t).toISOString().slice(0,10);
-  const badge=t=>t?`<span class="tag Active">${esc(t)}</span>`:'';
+  const badge=t=>t?`<span class="tag title">${esc(t)}</span>`:'';
   T('ttitled',['Opponent','Title','#Games','#Score','#Peak'],
     all.filter(o=>o.ti).sort((a,b)=>tr(a.ti)-tr(b.ti)||b.n-a.n||b.peak-a.peak).slice(0,25).map(o=>[oLink(o.name,o.src),badge(o.ti),o.n,pct(o),o.peak||'–']));
   T('ttop',['Opponent','Title','#Peak','#Games','#Score'],
@@ -331,37 +313,44 @@ function opponents(G){
 }
 
 // ---------- Time-control helpers, time-control mix, period comparison, year in review ----------
-const normTc=x=>{const m=String(x||'').match(/^(\d+)(?:\+(\d+))?$/);return m?m[1]+'+'+(m[2]||0):''};
-const tcLabel=tc=>{if(!tc)return 'Daily / none';const [a,b]=tc.split('+').map(Number),m=a/60,ms=m===.25?'¼':m===.5?'½':m===.75?'¾':String(+m.toFixed(2));return ms+'+'+b};
-const gameLink=g=>{const u=g.src==='lichess'?'https://lichess.org/'+g.id:g.u,t=`${esc(g.opp)} (${g.or}, you ${g.r})`;return u?`<a href="${u}" target="_blank" rel="noopener">${t}</a>`:t};
 
 let chart4=null,chart5=null;
+const CATS=['ultraBullet','bullet','blitz','rapid','classical','correspondence'],HUE={ultraBullet:285,bullet:8,blitz:38,rapid:140,classical:212,correspondence:262};
 function tcmix(GR,p){
   [chart4,chart5].forEach(c=>c&&c.destroy());chart4=chart5=null;
   if(!GR.length){$('ttc').innerHTML='';return}
   const share=$('tcmode').value==='share',cs=getComputedStyle(document.body);
   const t0=GR.reduce((m,g)=>g.t<m?g.t:m,Infinity),t1=GR.reduce((m,g)=>g.t>m?g.t:m,0);
-  const periods=periodRange(t0,t1,p),idx=Object.fromEntries(periods.map((k,i)=>[k,i]));
-  const build=(canvas,keyf,N)=>{
-    const O={},tot=new Array(periods.length).fill(0);
-    GR.forEach(g=>{
-      const k=keyf(g);if(k==null)return;const i=idx[pkey(g.t,p)];
-      const o=O[k]??={k,c:new Array(periods.length).fill(0),n:0,w:0,d:0,first:g.t,last:g.t};
-      o.c[i]++;o.n++;tot[i]++;if(g.res==='w')o.w++;if(g.res==='d')o.d++;if(g.t<o.first)o.first=g.t;if(g.t>o.last)o.last=g.t;
-    });
-    const list=Object.values(O).sort((a,b)=>b.n-a.n),sets=list.slice(0,N).map(o=>({label:o.k,c:o.c})),rest=list.slice(N);
-    if(rest.length)sets.push({label:'Other',c:periods.map((_,i)=>rest.reduce((s,o)=>s+o.c[i],0))});
-    const ch=new Chart($(canvas),{type:'bar',data:{labels:periods,datasets:sets.map((s,i)=>({label:s.label,backgroundColor:s.label==='Other'?'#999':PAL[i%17],data:s.c.map((v,j)=>share?(tot[j]?100*v/tot[j]:0):v)}))},
+  const periods=periodRange(t0,t1,p),idx=Object.fromEntries(periods.map((k,i)=>[k,i])),zero=()=>new Array(periods.length).fill(0);
+  const draw=(canvas,sets)=>{
+    const tot=periods.map((_,j)=>sets.reduce((s,x)=>s+x.c[j],0));
+    return new Chart($(canvas),{type:'bar',data:{labels:periods,datasets:sets.map(s=>({label:s.label,backgroundColor:s.color,data:s.c.map((v,j)=>share?(tot[j]?100*v/tot[j]:0):v)}))},
       options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
         scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,max:share?100:undefined,title:{display:true,text:share?'% of games':'games'},grid:{color:cs.getPropertyValue('--bd')}}},
         plugins:{legend:{position:'bottom'},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${share?c.raw.toFixed(1)+'%':c.raw}`}}}}});
-    return {ch,list};
   };
-  chart4=build('chart4',g=>g.speed,6).ch;
-  const f=build('chart5',g=>g.tc===undefined?null:tcLabel(g.tc),8);chart5=f.ch;
-  const total=f.list.reduce((s,o)=>s+o.n,0),d=t=>new Date(t).toISOString().slice(0,10);
-  T('ttc',['Format','#Games','#Share','#Score','First played','Last played'],f.list.slice(0,25).map(o=>[o.k,o.n,(100*o.n/total).toFixed(1)+'%',Math.round(100*(o.w+o.d/2)/o.n)+'%',d(o.first),d(o.last)]));
-  if(!f.list.length)$('ttc').innerHTML='<tr><td class="sub">Exact formats need the newer data. Tick "full re-sync" and sync once.</td></tr>';
+  // time control (category)
+  const C={};GR.forEach(g=>{(C[g.speed]??=zero())[idx[pkey(g.t,p)]]++});
+  chart4=draw('chart4',CATS.filter(c=>C[c]).map(c=>({label:c,c:C[c],color:`hsl(${HUE[c]} 65% 52%)`})));
+  // format inside each time control: same hue per category, lighter/darker per format
+  const F={};
+  GR.forEach(g=>{
+    if(!g.tc)return;
+    const o=F[g.tc]??={tc:g.tc,c:zero(),n:0,w:0,d:0,first:g.t,last:g.t,cat:{}};
+    o.c[idx[pkey(g.t,p)]]++;o.n++;if(g.res==='w')o.w++;if(g.res==='d')o.d++;if(g.t<o.first)o.first=g.t;if(g.t>o.last)o.last=g.t;o.cat[g.speed]=(o.cat[g.speed]||0)+1;
+  });
+  const fl=Object.values(F);
+  if(!fl.length){$('ttc').innerHTML='<tr><td class="sub">No time-control data for these games.</td></tr>';return}
+  fl.forEach(o=>{o.cat=Object.entries(o.cat).sort((a,b)=>b[1]-a[1])[0][0];const [a,b]=o.tc.split('+').map(Number);o.k=a*1000+b});
+  const total=fl.reduce((s,o)=>s+o.n,0),byN=fl.slice().sort((a,b)=>b.n-a.n);
+  const big=byN.filter((o,i)=>i<16&&o.n/total>=.01).sort((a,b)=>CATS.indexOf(a.cat)-CATS.indexOf(b.cat)||a.k-b.k),small=fl.filter(o=>!big.includes(o));
+  const sets=big.map(o=>{const grp=big.filter(x=>x.cat===o.cat),j=grp.indexOf(o),L=grp.length===1?50:36+j*(32/(grp.length-1));
+    return {label:`${tcLabel(o.tc)} (${o.cat})`,c:o.c,color:`hsl(${HUE[o.cat]??230} 62% ${L}%)`}});
+  if(small.length)sets.push({label:'Other formats',c:periods.map((_,j)=>small.reduce((s,o)=>s+o.c[j],0)),color:'#999'});
+  chart5=draw('chart5',sets);
+  const dt=t=>new Date(t).toISOString().slice(0,10);
+  T('ttc',['Format','Time control','#Games','#Share','#Score','First played','Last played'],
+    fl.slice().sort((a,b)=>CATS.indexOf(a.cat)-CATS.indexOf(b.cat)||b.n-a.n).slice(0,30).map(o=>[tcLabel(o.tc),o.cat,o.n,(100*o.n/total).toFixed(1)+'%',Math.round(100*(o.w+o.d/2)/o.n)+'%',dt(o.first),dt(o.last)]));
 }
 
 function compareTab(GN,kf){
@@ -379,49 +368,7 @@ function compareTab(GN,kf){
   $('csum').textContent=`Period A: ${A.length} games, score ${sc(A)}. Period B: ${B.length} games, score ${sc(B)}.`;
   const pa=o=>A.length?100*o.a/A.length:0,pb=o=>B.length?100*o.b/B.length:0;
   const rows=Object.values(O).filter(o=>o.a+o.b>=5).map(o=>({o,d:pb(o)-pa(o)})).sort((x,y)=>Math.abs(y.d)-Math.abs(x.d)).slice(0,30);
-  T('tcmp',['Opening','#A games','#A share','#A score','#B games','#B share','#B score','#Change'],rows.map(({o,d})=>[esc(o.k),o.a,pa(o).toFixed(1)+'%',o.a?Math.round(100*o.sa/o.a)+'%':'–',o.b,pb(o).toFixed(1)+'%',o.b?Math.round(100*o.sb/o.b)+'%':'–',`<span style="color:${d>0?'#1e8e4e':'#c0392b'}">${d>0?'+':''}${d.toFixed(1)} pp</span>`]));
-}
-
-function yir(kf){
-  const mine=games.filter(g=>sel.has(accKey(g))),ys=$('yyear'),yrOf=g=>new Date(g.t).getFullYear();
-  const years=[...new Set(mine.map(yrOf))].sort((a,b)=>b-a),cur=ys.value;
-  ys.innerHTML=years.map(y=>`<option>${y}</option>`).join('');
-  if(!years.length){$('yir').innerHTML='<div class="sub">No games for the ticked accounts.</div>';return}
-  ys.value=years.map(String).includes(cur)?cur:String(years[0]);
-  const Y=+ys.value,G=mine.filter(g=>yrOf(g)===Y),before=mine.filter(g=>yrOf(g)<Y),lastY=mine.filter(g=>yrOf(g)===Y-1);
-  const scr=g=>g.res==='w'?1:g.res==='d'?.5:0,W=G.filter(g=>g.res==='w').length,D=G.filter(g=>g.res==='d').length,L=G.length-W-D;
-  const dayN={},monN=Array(12).fill(0),wd=Array(7).fill(0),hr=Array(24).fill(0);
-  G.forEach(g=>{const d=new Date(g.t),k=dkey(d);dayN[k]=(dayN[k]||0)+1;monN[d.getMonth()]++;wd[(d.getDay()+6)%7]++;hr[d.getHours()]++});
-  const dayList=Object.keys(dayN).map(k=>{const [a,b,c]=k.split('-').map(Number);return new Date(a,b,c).getTime()}).sort((a,b)=>a-b);
-  let streak=1,run=1;for(let i=1;i<dayList.length;i++){run=Math.round((dayList[i]-dayList[i-1])/864e5)===1?run+1:1;if(run>streak)streak=run}
-  const topDay=Object.entries(dayN).sort((a,b)=>b[1]-a[1])[0],[ty,tm,td]=topDay[0].split('-').map(Number);
-  const am=a=>a.indexOf(Math.max(...a));
-  const count=(arr,f)=>{const o={};arr.forEach(g=>{const k=f(g);if(k==null)return;const e=o[k]??={k,n:0,s:0,g0:g};e.n++;e.s+=scr(g)});return Object.values(o).sort((a,b)=>b.n-a.n)};
-  const li=(arr,f)=>arr.length?arr.map(x=>`<div>${f(x)}</div>`).join(''):'<div class="sub">–</div>';
-  const pc=e=>Math.round(100*e.s/e.n)+'%';
-  const accs=count(G,accKey),fm=count(G,g=>g.tc===undefined?null:tcLabel(g.tc)),op=count(G,kf),opp=count(G.filter(real),g=>g.src+':'+g.opp.toLowerCase());
-  const prevKeys=new Set(before.map(kf)),nowKeys=new Set(G.map(kf));
-  const fresh=op.filter(o=>!prevKeys.has(o.k)&&o.n>=5).slice(0,3),quiet=count(lastY,kf).filter(o=>o.n>=10&&!nowKeys.has(o.k)).slice(0,3);
-  const rt={};G.filter(g=>g.r>0).sort((a,b)=>a.t-b.t).forEach(g=>{const k=accKey(g).replace(':',' · ')+' · '+g.speed,e=rt[k]??={k,n:0,a:g.r,b:g.r,pk:g.r};e.n++;e.b=g.r;if(g.r>e.pk)e.pk=g.r});
-  const rr=Object.values(rt).filter(e=>e.n>=20).sort((a,b)=>b.n-a.n);
-  const H=G.filter(g=>g.or&&g.r&&real(g)),win=H.filter(g=>g.res==='w'),los=H.filter(g=>g.res==='l');
-  const bw=win.slice().sort((a,b)=>b.or-a.or)[0],up=win.slice().sort((a,b)=>(b.or-b.r)-(a.or-a.r))[0],tw=win.filter(g=>titleOf(g)).sort((a,b)=>b.or-a.or)[0],wl=los.slice().sort((a,b)=>(a.or-a.r)-(b.or-b.r))[0];
-  const hl=(t,g)=>g?`<div><b>${t}:</b> ${gameLink(g)} <span class="sub">${new Date(g.t).toISOString().slice(0,10)}</span></div>`:'';
-  const card=(t,b,w)=>`<div class="yc${w?' wide':''}"><h4>${t}</h4>${b}</div>`;
-  let h='<div class="yg">';
-  h+=card('Games played',`<div class="big">${G.length}</div><div class="sub">${W} wins · ${D} draws · ${L} losses · ${Math.round(100*(W+D/2)/G.length)}% score</div>`);
-  h+=card('Days played',`<div class="big">${dayList.length}</div><div class="sub">longest run: ${streak} days in a row</div>`);
-  h+=card('Busiest day',`<div class="big">${topDay[1]} games</div><div class="sub">${new Date(ty,tm,td).toDateString()}</div>`);
-  h+=card('Usual rhythm',`<div class="big">${DAYS[am(wd)]}</div><div class="sub">busiest weekday, around ${am(hr)}:00, busiest month ${MON[am(monN)]}</div>`);
-  h+=card('Accounts',li(accs,e=>`${e.k.replace(':',' · ')}: ${e.n} games (${Math.round(100*e.n/G.length)}%)`));
-  h+=card('Time controls',li(fm.slice(0,4),e=>`${e.k}: ${e.n} games (${pc(e)} score)`));
-  h+=card('Most played openings',li(op.slice(0,5),e=>`${esc(e.k)}: ${e.n} games, ${pc(e)} score`));
-  h+=card('New this year',li(fresh,e=>`${esc(e.k)}: ${e.n} games, ${pc(e)} score`));
-  h+=card('Went quiet',li(quiet,e=>`${esc(e.k)}: played ${e.n} times in ${Y-1}, none in ${Y}`));
-  h+=card('Most played opponents',li(opp.filter(e=>e.n>=2).slice(0,4),e=>`${oLink(e.g0.opp,e.g0.src)}: ${e.n} games, ${pc(e)} score`));
-  h+=card('Rating journey',rr.length?`<table><tr><th>Account · speed</th><th class="n">Games</th><th class="n">Start</th><th class="n">End</th><th class="n">Change</th><th class="n">Peak</th></tr>${rr.map(e=>`<tr><td>${e.k}</td><td class="n">${e.n}</td><td class="n">${e.a}</td><td class="n">${e.b}</td><td class="n">${e.b-e.a>0?'+':''}${e.b-e.a}</td><td class="n">${e.pk}</td></tr>`).join('')}</table>`:'<div class="sub">Needs rating data and 20+ games per account and speed (full re-sync).</div>',true);
-  h+=card('Games to remember',hl('Best win',bw)+hl('Best win vs a titled player',tw)+hl('Biggest upset (rating gap)',up)+hl('Worst loss (rating gap)',wl)||'<div class="sub">Needs opponent data (full re-sync).</div>',true);
-  $('yir').innerHTML=h+'</div>';
+  T('tcmp',['Opening','#A games','#A share','#A score','#B games','#B share','#B score','#Change'],rows.map(({o,d})=>[esc(disp(o.k)),o.a,pa(o).toFixed(1)+'%',o.a?Math.round(100*o.sa/o.a)+'%':'–',o.b,pb(o).toFixed(1)+'%',o.b?Math.round(100*o.sb/o.b)+'%':'–',`<span style="color:${d>0?'#1e8e4e':'#c0392b'}">${d>0?'+':''}${d.toFixed(1)} pp</span>`]));
 }
 
 let chart2=null;
@@ -445,6 +392,7 @@ function compare(G,periods,idx,p){
 }
 function render(){
   if(!games.length)return;
+  primeNames(games);
   const dr=$('date').value;
   $('fromw').classList.toggle('hide',dr!=='custom');$('tow').classList.toggle('hide',dr!=='custom');
   const gm=$('group').value;$('pliesw').classList.toggle('hide',gm!=='plies');$('hint').classList.toggle('hide',gm!=='plies');
@@ -467,7 +415,7 @@ function render(){
     o.c[i]++;o[g.res]++;o.tot++;totals[i]++;const z=g.t>tR?2:g.t>tP?1:0;o.z[z]++;tot3[z]++;o.sc[i]+=g.res==='w'?1:g.res==='d'?.5:0;const f=fam(g);o.fam[f]=(o.fam[f]||0)+1;
   });
   const list=Object.values(ops).sort((a,b)=>b.tot-a.tot);
-  list.forEach(o=>{o.label=gm==='plies'?o.name+' — '+Object.entries(o.fam).sort((a,b)=>b[1]-a[1])[0][0]:o.name});
+  list.forEach(o=>{o.label=gm==='plies'?o.name+' — '+disp(Object.entries(o.fam).sort((a,b)=>b[1]-a[1])[0][0]):disp(o.name)});
   const top=list.slice(0,N),rest=list.slice(N),colorOf={};
   top.forEach((o,i)=>colorOf[o.name]=PAL[i%17]);
   const ll=mode==='lines'||mode==='winrate';

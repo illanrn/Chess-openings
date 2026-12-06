@@ -7,6 +7,8 @@
 
    Tag colours: --li-*, --cc-*.
    Chart line colours: PAL in app.js.
+   The year-in-review page has its own sections at the bottom of this file,
+   all scoped to body.year so they never affect the main tool.
 ================================================== */
 
 :root {
@@ -220,20 +222,35 @@ th.n {
     border:1px solid var(--bd);
 }
 
-/* Individual status colours. */
-.Dropped {
-    color:#c0392b;
-    border-color:#c0392b;
+/* Title badge (GM, IM...) next to a player name. */
+.tag.title {
+    color:var(--ac);
+    border-color:var(--ac);
 }
 
-.New {
+/* Opening trend tags (Openings table). One colour per status. */
+.tag.New {
     color:#1e8e4e;
     border-color:#1e8e4e;
 }
 
-.Active {
-    color:var(--ac);
-    border-color:var(--ac);
+.tag.Rising {
+    color:#1e8e4e;
+    border-color:#1e8e4e;
+}
+
+.tag.Falling {
+    color:#d9822b;
+    border-color:#d9822b;
+}
+
+.tag.Dropped {
+    color:#c0392b;
+    border-color:#c0392b;
+}
+
+.tag.Steady {
+    color:var(--mut);
 }
 
 /* Small coloured square, potentially used as a legend indicator. */
@@ -338,48 +355,6 @@ a {
 
 
 /* ==================================================
-   YEARLY OVERVIEW / DASHBOARD CARDS
-   Defines responsive grids and individual content cards.
-================================================== */
-
-/* Responsive grid that adjusts the number of columns to available space. */
-.yg {
-    display:grid;
-    grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));
-    gap:12px;
-}
-
-/* Individual cards inside the yearly overview. */
-.yc {
-    border:1px solid var(--bd);
-    border-radius:10px;
-    padding:12px;
-}
-
-/* Small uppercase headings inside yearly overview cards. */
-.yc h4 {
-    margin:0 0 6px;
-    font-size:12px;
-    color:var(--mut);
-    font-weight:500;
-    text-transform:uppercase;
-    letter-spacing:.04em;
-}
-
-/* Makes a card span the full width of the grid. */
-.yc.wide {
-    grid-column:1/-1;
-}
-
-/* Large numerical values or key statistics. */
-.big {
-    font-size:28px;
-    font-weight:600;
-    line-height:1.1;
-}
-
-
-/* ==================================================
    TABS NAVIGATION
    Keeps the tab navigation in a single horizontally
    scrollable row.
@@ -448,26 +423,6 @@ a {
 
 
 /* ==================================================
-   TREND INDICATORS
-   Colours associated with rising, falling and steady values.
-================================================== */
-
-.Rising {
-    color:#1e8e4e;
-    border-color:#1e8e4e;
-}
-
-.Falling {
-    color:#d9822b;
-    border-color:#d9822b;
-}
-
-.Steady {
-    color:var(--mut);
-}
-
-
-/* ==================================================
    TWO-COLUMN GRID
    Creates a responsive grid with wider minimum card widths.
 ================================================== */
@@ -525,4 +480,525 @@ a {
 /* Keeps calendar label text aligned with its grid row. */
 .cald span {
     line-height:12px;
+}
+
+
+/* ==================================================
+   YEAR IN REVIEW: THEME
+   Colours used only by year-review.html. The page is always dark.
+   Gold accent: --gold. Win/draw/loss colours: --win, --draw, --loss.
+================================================== */
+
+.year {
+    --bg:#07070b;
+    --fg:#f2efe8;
+    --mut:#9b978d;
+    --card:#0f0f15;
+    --bd:#2a2a33;
+    --ac:#e8c27a;
+    --gold:#e8c27a;
+    --win:#5fb36b;
+    --draw:#8a8a94;
+    --loss:#c95a5a;
+}
+
+
+/* ==================================================
+   YEAR IN REVIEW: PAGE
+   Background, width and basic layout of the whole page.
+================================================== */
+
+/* Page background with two soft colour glows. */
+body.year {
+    margin:0;
+    max-width:none;
+    padding:0;
+    min-height:100vh;
+    background:radial-gradient(1100px 700px at 15% -10%,#221d3d 0,transparent 60%),radial-gradient(900px 600px at 110% 110%,#35202a 0,transparent 55%),var(--bg);
+    color:var(--fg);
+    font:16px/1.5 system-ui,sans-serif;
+}
+
+/* Centered column that holds the setup screen or the pages. */
+.year .wrap {
+    max-width:1000px;
+    margin:auto;
+    padding:24px;
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+}
+
+/* Makes the HTML hidden attribute win over any display rule. */
+.year [hidden] {
+    display:none!important;
+}
+
+
+/* ==================================================
+   YEAR IN REVIEW: TYPOGRAPHY
+   Serif display type for titles and big numbers.
+================================================== */
+
+.year h1,
+.year h2,
+.year .n,
+.year .lead {
+    font-family:Georgia,'Times New Roman',serif;
+    font-weight:400;
+    margin:0;
+}
+
+/* Giant year number on the first page. */
+.year h1 {
+    font-size:clamp(56px,14vw,150px);
+    line-height:1;
+    letter-spacing:-.02em;
+    color:var(--gold);
+}
+
+/* Page titles. */
+.year h2 {
+    font-size:clamp(30px,5.5vw,56px);
+    line-height:1.1;
+    margin:6px 0 22px;
+}
+
+/* Small uppercase line above a title. */
+.year .kick {
+    text-transform:uppercase;
+    letter-spacing:.28em;
+    font-size:12px;
+    color:var(--mut);
+}
+
+/* Italic subtitle. */
+.year .lead {
+    font-size:clamp(20px,3.5vw,34px);
+    color:var(--mut);
+    font-style:italic;
+    margin-bottom:28px;
+}
+
+/* Big statistic number, and its smaller variant. */
+.year .n {
+    font-size:clamp(64px,17vw,180px);
+    line-height:1;
+    color:var(--gold);
+}
+
+.year .n.mid {
+    font-size:clamp(48px,11vw,110px);
+}
+
+/* Caption next to a big number. */
+.year .l {
+    color:var(--mut);
+    font-size:18px;
+}
+
+/* Secondary text. */
+.year .mut {
+    color:var(--mut);
+}
+
+.year .small {
+    font-size:13px;
+}
+
+
+/* ==================================================
+   YEAR IN REVIEW: SETUP SCREEN
+   Account and year picker shown before the pages start.
+================================================== */
+
+.year .setup {
+    margin:auto 0;
+    max-width:640px;
+}
+
+/* Account checkboxes. */
+.year .accs {
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px 18px;
+    margin:14px 0;
+}
+
+.year .chk {
+    flex-direction:row;
+    align-items:center;
+    gap:6px;
+    color:var(--fg);
+    font-size:14px;
+}
+
+/* Rows of controls are centred here (the main tool aligns them to the bottom). */
+.year .row {
+    align-items:center;
+    margin:14px 0;
+}
+
+.year button:hover {
+    border-color:var(--gold);
+}
+
+/* The Begin button. */
+.year #begin {
+    background:var(--gold);
+    color:#1a1405;
+    border-color:var(--gold);
+    font-weight:600;
+}
+
+.year .back {
+    color:var(--mut);
+    text-decoration:none;
+}
+
+
+/* ==================================================
+   YEAR IN REVIEW: STAGE AND PAGES
+   The area where each page is shown, with its entrance animation,
+   the large faded chess piece behind it and the thin progress line at the top.
+================================================== */
+
+.year #stage {
+    flex:1;
+    display:flex;
+    flex-direction:column;
+}
+
+/* One page of the review. */
+.year .slide {
+    position:relative;
+    overflow:hidden;
+    flex:1;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    padding:20px 0;
+    min-height:70vh;
+}
+
+.year .slide > * {
+    position:relative;
+}
+
+/* Decorative chess piece. The piece changes on every page (set in year.js). */
+.year .slide::before {
+    content:attr(data-glyph);
+    position:absolute;
+    right:-2%;
+    top:50%;
+    transform:translateY(-50%);
+    font-size:min(62vw,460px);
+    line-height:1;
+    opacity:.045;
+    color:var(--gold);
+    pointer-events:none;
+}
+
+.year .slide.in {
+    animation:rise .55s ease both;
+}
+
+@keyframes rise {
+    from {
+        opacity:0;
+        transform:translateY(18px);
+    }
+    to {
+        opacity:1;
+        transform:none;
+    }
+}
+
+/* Progress line, grows as you move through the pages. */
+.year #prog {
+    position:fixed;
+    top:0;
+    left:0;
+    height:3px;
+    width:0;
+    background:var(--gold);
+    transition:width .4s ease;
+    z-index:5;
+}
+
+
+/* ==================================================
+   YEAR IN REVIEW: NAVIGATION
+   Previous / next buttons, page dots and page counter.
+================================================== */
+
+.year .nav {
+    display:flex;
+    align-items:center;
+    gap:14px;
+    padding:10px 0 4px;
+    color:var(--mut);
+    font-size:13px;
+}
+
+.year #dots {
+    flex:1;
+    display:flex;
+    gap:6px;
+    flex-wrap:wrap;
+    justify-content:center;
+}
+
+.year #dots button {
+    width:9px;
+    height:9px;
+    padding:0;
+    border-radius:50%;
+    background:var(--bd);
+    border:0;
+}
+
+/* The dot of the current page. */
+.year #dots button.on {
+    background:var(--gold);
+}
+
+
+/* ==================================================
+   YEAR IN REVIEW: CONTENT BLOCKS
+   Bars, win/draw/loss strip, monthly columns, game cards and lists.
+================================================== */
+
+/* Horizontal bar with label, track and value. */
+.year .bar {
+    display:grid;
+    grid-template-columns:minmax(120px,32%) 1fr auto;
+    gap:12px;
+    align-items:center;
+    margin:8px 0;
+}
+
+.year .bt {
+    height:12px;
+    background:var(--card);
+    border-radius:6px;
+    overflow:hidden;
+}
+
+.year .bt i {
+    display:block;
+    height:100%;
+    background:linear-gradient(90deg,#b8924a,var(--gold));
+}
+
+.year .bv {
+    color:var(--mut);
+    font-size:14px;
+    white-space:nowrap;
+}
+
+/* Wins / draws / losses strip. */
+.year .strip {
+    display:flex;
+    height:14px;
+    border-radius:7px;
+    overflow:hidden;
+    margin:14px 0 6px;
+}
+
+.year .strip .w {
+    background:var(--win);
+}
+
+.year .strip .d {
+    background:var(--draw);
+}
+
+.year .strip .l {
+    background:var(--loss);
+}
+
+/* Games per month. */
+.year .months {
+    display:flex;
+    gap:6px;
+    align-items:flex-end;
+    height:150px;
+    margin-top:20px;
+}
+
+.year .months div {
+    flex:1;
+    display:flex;
+    flex-direction:column;
+    justify-content:flex-end;
+    height:100%;
+    align-items:stretch;
+    text-align:center;
+    font-size:11px;
+    color:var(--mut);
+}
+
+.year .months i {
+    display:block;
+    background:linear-gradient(0deg,#b8924a,var(--gold));
+    border-radius:4px 4px 0 0;
+    min-height:2px;
+}
+
+/* Card describing a single game, and its link button. */
+.year .gc {
+    border:1px solid var(--bd);
+    border-radius:14px;
+    padding:18px 20px;
+    background:var(--card);
+    max-width:560px;
+}
+
+.year .gc .opp {
+    font-family:Georgia,serif;
+    font-size:28px;
+}
+
+.year .gc .meta {
+    color:var(--mut);
+    margin-top:4px;
+}
+
+.year .pill {
+    display:inline-block;
+    margin-top:14px;
+    padding:6px 14px;
+    border:1px solid var(--gold);
+    border-radius:999px;
+    text-decoration:none;
+    font-size:14px;
+}
+
+.year .pill:hover {
+    background:var(--gold);
+    color:#1a1405;
+}
+
+/* Two columns (for example White and Black) and simple list rows. */
+.year .two {
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));
+    gap:26px;
+}
+
+.year .two h3 {
+    margin:0 0 8px;
+    font-weight:500;
+    color:var(--mut);
+    text-transform:uppercase;
+    letter-spacing:.16em;
+    font-size:12px;
+}
+
+.year .li-row {
+    padding:7px 0;
+    border-bottom:1px solid var(--bd);
+}
+
+.year .li-row small {
+    color:var(--mut);
+}
+
+
+/* ==================================================
+   YEAR IN REVIEW: TAGS AND TABLES
+   Gold title badges, right-aligned table columns.
+================================================== */
+
+.year .tag.title {
+    border-color:var(--gold);
+    color:var(--gold);
+}
+
+.year .r {
+    text-align:right;
+}
+
+
+/* ==================================================
+   YEAR IN REVIEW: SUMMARY POSTER
+   The final page: a grid of tiles with one key figure each.
+================================================== */
+
+.year .poster {
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));
+    gap:12px;
+}
+
+.year .tile {
+    border:1px solid var(--bd);
+    border-radius:14px;
+    padding:14px 16px;
+    background:var(--card);
+}
+
+.year .tile h4 {
+    margin:0 0 6px;
+    font-size:11px;
+    letter-spacing:.16em;
+    text-transform:uppercase;
+    color:var(--mut);
+    font-weight:500;
+}
+
+.year .tile .v {
+    font-family:Georgia,serif;
+    font-size:34px;
+    color:var(--gold);
+    line-height:1.1;
+}
+
+.year .tile .s {
+    color:var(--mut);
+    font-size:13px;
+    margin-top:4px;
+}
+
+
+/* ==================================================
+   YEAR IN REVIEW: PRINT AND MOBILE
+   Print: light page without navigation, for saving as PDF.
+   Mobile: bars wrap onto two lines on narrow screens.
+================================================== */
+
+@media print {
+    .year {
+        --bg:#fff;
+        --fg:#000;
+        --card:#fff;
+        --bd:#bbb;
+        --gold:#8a6a1f;
+        --ac:#8a6a1f;
+    }
+    body.year {
+        background:#fff;
+    }
+    .year .nav,
+    .year .noprint,
+    .year #prog {
+        display:none;
+    }
+    .year .slide {
+        min-height:0;
+    }
+    .year .slide::before {
+        display:none;
+    }
+}
+
+@media (max-width:700px) {
+    .year .bar {
+        grid-template-columns:1fr auto;
+    }
+    .year .bar .bt {
+        grid-column:1/-1;
+        order:3;
+    }
 }
