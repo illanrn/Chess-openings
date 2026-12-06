@@ -14,7 +14,7 @@ None of the tryhard bullshit. Get your opening stats grouped by FEN. Sorta. You 
 ---
 
 <p align="center">
-  <a href="[./index.html](https://illanrn.github.io/Chess-openings/)">
+  <a href="https://illanrn.github.io/Chess-openings/">
     <img src="https://img.shields.io/badge/Unlock your fool potential-6C63FF?style=for-the-badge" />
   </a>
 </p>
