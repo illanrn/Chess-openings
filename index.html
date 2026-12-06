@@ -31,12 +31,15 @@
   .tw{overflow-x:auto}
   .hide{display:none}
   .tab{display:none}.tab.on{display:block}
-  .hm{border-collapse:separate;border-spacing:2px;font-size:10px}
+  .hm{border-collapse:separate;border-spacing:2px;font-size:10px;width:auto}
   .hm td{width:24px;height:22px;text-align:center;padding:0;border:0;border-radius:3px;background:var(--bd);color:var(--fg)}
   .hm th{font-size:10px;padding:0 3px;border:0;font-weight:400}
   .cal{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,12px);grid-auto-columns:12px;gap:2px}
   .cal i{border-radius:2px;background:var(--bd)}
   a{color:var(--ac)}
+  .src{font-size:10px;padding:1px 6px;border-radius:9px;color:#fff;margin-left:4px;vertical-align:1px}
+  .src.li{background:#555}.src.cc{background:#5b8c2a}
+  .Rising{color:#1e8e4e;border-color:#1e8e4e}.Falling{color:#d9822b;border-color:#d9822b}.Steady{color:var(--mut)}
   .g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:18px}
   .h{font-size:15px;margin:0 0 8px}
   .calm{display:grid;grid-auto-flow:column;grid-auto-columns:12px;gap:2px;font-size:9px;color:var(--mut);height:12px;margin-bottom:2px}
@@ -94,7 +97,7 @@
 <div class="card hide" id="chartcard"><div class="chartwrap"><canvas id="chart"></canvas></div></div>
 <div class="card hide" id="tablecard">
   <div class="tw"><table id="tbl"></table></div>
-  <div class="sub" style="margin:8px 0 0">Dropped = not played in the most recent ~15% of the selected timeline. New = first played in that window.</div>
+  <div class="sub" style="margin:8px 0 0">Trend compares your recent window (the last 25% of the selected timeline, between 2 and 12 months) with the window before it. Rising/Falling = share of your games changed by 1.5× or more. Dropped = played earlier but not in the recent window. New = never played before it.</div>
 </div>
 
 </div>
@@ -111,11 +114,12 @@
 </div>
 <div class="tab" data-t="ratings"><div class="card">
   <div class="row" style="margin-bottom:8px">
-    <label>Show<select id="fide"><option value="raw">Site ratings</option><option value="fide">Rough FIDE estimate</option></select></label>
-    <label>Lichess offset<input id="offL" type="number" value="-100" style="width:70px"></label>
-    <label>Chess.com offset<input id="offC" type="number" value="0" style="width:70px"></label>
+    <label>Accounts<select id="ragg"><option value="sep">Separate lines</option><option value="all">Combine into one line</option></select></label>
+    <label>Rating scale<select id="rscale"><option value="recorded">As recorded on each site</option><option value="lichess">Lichess scale</option><option value="chesscom">Chess.com scale</option><option value="fide">Estimated FIDE</option></select></label>
+    <label>Manual adjustment (±)<input id="radj" type="number" value="0" style="width:90px"></label>
   </div>
-  <div class="sub">FIDE estimate = site rating + offset. Online-to-FIDE conversion is contested and varies by level. The Lichess default is a rough forum figure (self-reported FIDE medians were about 78 below blitz and 169 below classical); the Chess.com default is uncalibrated. Set the offsets so the line matches your real FIDE rating if you have one. Last rating of each period is plotted; with Speed = All, each speed is its own line.</div>
+  <div class="row" style="margin-bottom:6px;align-items:center"><span class="sub" style="margin:0;width:90px">Accounts</span><span id="raccts" class="row"></span></div>
+  <div class="row" style="margin-bottom:8px;align-items:center"><span class="sub" style="margin:0;width:90px">Time controls</span><span id="rspeeds" class="row"></span></div>
   <div id="rnote" class="sub"></div>
   <div class="chartwrap" style="height:380px"><canvas id="chart3"></canvas></div>
 </div></div>
@@ -143,7 +147,7 @@
     </div>
     <div class="sub" style="margin-top:16px"><b>Results by opponent strength</b></div><div class="tw"><table id="tbucket"></table></div>
   </div>
-  <div class="sub">Bots and anonymous opponents are excluded. Chess.com titles come from its public GM/WGM/IM/WIM/FM/WFM lists; Lichess gives titles per game. There is no API for "famous" players beyond titles.</div>
+  <div class="sub">Bots and anonymous opponents are excluded. Titles: Lichess provides them per game; Chess.com titles come from its public GM/WGM/IM/WIM/FM/WFM lists.</div>
 </div>
 
 <script>
@@ -177,8 +181,8 @@ async function merge(arr){await dbPut(arr);const m=new Map(games.map(g=>[g.key,g
 
 function chips(){
   const c={};games.forEach(g=>{const k=g.src+':'+g.user;c[k]=(c[k]||0)+1;if(!seen.has(k)){seen.add(k);sel.add(k)}});
-  $('accts').innerHTML=Object.entries(c).map(([k,n])=>`<label style="flex-direction:row;align-items:center;gap:5px;color:var(--fg);font-size:13px"><input type="checkbox" data-k="${k}" ${sel.has(k)?'checked':''}>${k.replace(':',' · ')} (${n})</label>`).join('');
-  $('accts').querySelectorAll('input').forEach(i=>i.onchange=()=>{i.checked?sel.add(i.dataset.k):sel.delete(i.dataset.k);render()});
+  const html=Object.entries(c).map(([k,n])=>`<label style="flex-direction:row;align-items:center;gap:5px;color:var(--fg);font-size:13px"><input type="checkbox" data-k="${k}" ${sel.has(k)?'checked':''}>${k.replace(':',' · ')} (${n})</label>`).join('');
+  ['accts','raccts'].forEach(id=>{$(id).innerHTML=html;$(id).querySelectorAll('input').forEach(i=>i.onchange=()=>{i.checked?sel.add(i.dataset.k):sel.delete(i.dataset.k);chips();render()})});
 }
 function show(){
   const on=games.length>0;
@@ -316,7 +320,7 @@ $('imp').onchange=async e=>{
   }catch(err){setStatus('Backup import error: '+err.message)}
 };
 
-['date','from','to','speed','color','rated','group','plies','period','mode','topn','amode','fide','offL','offC','hmetric','hcolor'].forEach(i=>$(i).onchange=render);
+['date','from','to','speed','color','rated','group','plies','period','mode','topn','amode','rscale','ragg','radj','hmetric','hcolor'].forEach(i=>$(i).onchange=render);
 
 // ---------- Charting ----------
 function pkey(t,p){
@@ -338,19 +342,49 @@ document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
 });
 const accKey=g=>g.src+':'+g.user;
 const esc=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function extras(G,periods,idx,p){ratings(G,periods,idx,p);heat(G);opponents(G)}
+function extras(G,periods,idx,p,GR){ratings(GR,p);heat(G);opponents(G)}
 
-let chart3=null;
-function ratings(G,periods,idx,p){
+let chart3=null;const rsp=new Set();let rspInit=false;
+// Universal rating converter, ChessDojo / NoseKnowsAll, Sept 2024 (Lichess classical, Chess.com rapid, FIDE standard)
+// columns: cohort, Chess.com, Lichess, FIDE
+const CT=[[300,550,1250,null],[400,650,1310,null],[500,750,1370,null],[600,850,1435,null],[700,950,1500,null],[800,1050,1550,null],[900,1150,1600,1400],[1000,1250,1665,1450],[1100,1350,1730,1500],[1200,1450,1795,1550],[1300,1550,1850,1600],[1400,1650,1910,1650],[1500,1750,1970,1700],[1600,1850,2030,1750],[1700,1950,2090,1800],[1800,2050,2150,1850],[1900,2165,2225,1910],[2000,2275,2310,2000],[2100,2360,2370,2100],[2200,2425,2410,2200],[2300,2485,2440,2300],[2400,2550,2470,2400]];
+const CI={cohort:0,chesscom:1,lichess:2,fide:3};
+function conv(x,from,to){
+  if(from===to)return x;
+  const a=CI[from],b=CI[to],pts=CT.filter(r=>r[a]!=null&&r[b]!=null);
+  if(to==='fide'&&x<pts[0][a])return null;
+  let i=pts.findIndex(r=>r[a]>x);if(i<1)i=i<0?pts.length-1:1;
+  const p0=pts[i-1],p1=pts[i];
+  return p0[b]+(x-p0[a])*(p1[b]-p0[b])/(p1[a]-p0[a]);
+}
+const SPEEDS=['ultraBullet','bullet','blitz','rapid','classical','correspondence'];
+function ratings(GR,p){
   if(chart3){chart3.destroy();chart3=null}
-  const R=G.filter(g=>g.r>0).sort((a,b)=>a.t-b.t),f=$('fide').value==='fide',sp=$('speed').value;
-  $('rnote').textContent=R.length||!G.length?'':'No rating data cached yet. Tick "full re-sync" and sync your accounts once.';
+  const rg=GR.filter(g=>g.r>0),cnt={};
+  rg.forEach(g=>cnt[g.speed]=(cnt[g.speed]||0)+1);
+  if(!rspInit&&Object.keys(cnt).length){rspInit=true;rsp.add(Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0][0])}
+  $('rspeeds').innerHTML=SPEEDS.filter(x=>cnt[x]).map(x=>`<label style="flex-direction:row;align-items:center;gap:5px;color:var(--fg);font-size:13px"><input type="checkbox" data-s="${x}" ${rsp.has(x)?'checked':''}>${x} (${cnt[x]})</label>`).join('');
+  $('rspeeds').querySelectorAll('input').forEach(i=>i.onchange=()=>{i.checked?rsp.add(i.dataset.s):rsp.delete(i.dataset.s);render()});
+  const R=rg.filter(g=>rsp.has(g.speed)).sort((a,b)=>a.t-b.t);
+  const scale=$('rscale').value,agg=$('ragg').value==='all',adj=+$('radj').value||0,sc=agg&&scale==='recorded'?'lichess':scale;
+  $('rnote').textContent=!rg.length?(GR.length?'No rating data cached yet. Tick "full re-sync" and sync your accounts once.':''):!R.length?'Pick at least one time control.':
+    (agg&&scale==='recorded'?'Combined lines need a common scale, so the Lichess scale is used. ':'')+(sc==='recorded'?'':'Conversion uses the ChessDojo universal rating converter (Sept 2024), built from Lichess classical and Chess.com rapid ratings, so other time controls are rough. FIDE is blank below about 1600 Lichess / 1150 Chess.com and unreliable above about 2300 online. Combined lines average each account\'s end-of-period rating.');
   if(!R.length)return;
+  const periods=periodRange(R[0].t,R[R.length-1].t,p),idx=Object.fromEntries(periods.map((k,i)=>[k,i]));
   const S={};
-  R.forEach(g=>{const k=accKey(g)+(sp==='all'?' · '+g.speed:'');(S[k]??={src:g.src,d:new Array(periods.length).fill(null)}).d[idx[pkey(g.t,p)]]=g.r});
-  const off=src=>f?(+(src==='lichess'?$('offL').value:$('offC').value)||0):0,cs=getComputedStyle(document.body);
-  chart3=new Chart($('chart3'),{type:'line',data:{labels:periods,datasets:Object.entries(S).sort().map(([k,v],i)=>({label:k.replace(':',' · '),data:v.d.map(x=>x==null?null:x+off(v.src)),borderColor:PAL[i%17],backgroundColor:PAL[i%17],spanGaps:true,tension:.15,borderWidth:2,pointRadius:periods.length>60?0:2}))},
-    options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},scales:{y:{title:{display:true,text:f?'estimated FIDE':'rating (end of period)'},grid:{color:cs.getPropertyValue('--bd')}},x:{grid:{display:false}}},plugins:{legend:{position:'bottom'}}}});
+  R.forEach(g=>{
+    const a=accKey(g),k=agg?g.speed:a+'|'+g.speed,o=S[k]??={speed:g.speed,acc:a,per:{}};
+    (o.per[a]??=new Array(periods.length).fill(null))[idx[pkey(g.t,p)]]=g.r;
+  });
+  const multi=rsp.size>1,cs=getComputedStyle(document.body);
+  const ds=Object.values(S).map(s=>({label:(agg?'All accounts':s.acc.replace(':',' · '))+(multi?' · '+s.speed:''),
+    data:periods.map((_,j)=>{
+      const v=Object.entries(s.per).map(([a,arr])=>{const src=a.split(':')[0];return arr[j]==null?null:conv(arr[j],src,sc==='recorded'?src:sc)}).filter(x=>x!=null);
+      return v.length?Math.round(v.reduce((x,y)=>x+y,0)/v.length)+adj:null;
+    })})).sort((a,b)=>a.label<b.label?-1:1).map((d,i)=>({...d,borderColor:PAL[i%17],backgroundColor:PAL[i%17],spanGaps:true,tension:.15,borderWidth:2,pointRadius:periods.length>60?0:2}));
+  const ttl={recorded:'rating (end of period)',lichess:'Lichess-scale rating',chesscom:'Chess.com-scale rating',fide:'estimated FIDE'}[sc];
+  chart3=new Chart($('chart3'),{type:'line',data:{labels:periods,datasets:ds},
+    options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},scales:{y:{title:{display:true,text:ttl},grid:{color:cs.getPropertyValue('--bd')}},x:{grid:{display:false}}},plugins:{legend:{position:'bottom'}}}});
 }
 
 const DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -412,7 +446,7 @@ async function loadTitled(){
 const titleOf=g=>g.ot||(g.src==='chesscom'?ccT[(g.opp||'').toLowerCase()]||'':'');
 const TR=['GM','WGM','IM','WIM','FM','WFM','CM','WCM','NM','WNM','LM'],tr=t=>{const i=TR.indexOf(t);return i<0?99:i};
 const real=g=>g.opp&&g.ot!=='BOT'&&!['Stockfish AI','Anonymous','?'].includes(g.opp);
-const oLink=(name,src)=>`<a href="${src==='lichess'?'https://lichess.org/@/':'https://www.chess.com/member/'}${encodeURIComponent(name)}" target="_blank" rel="noopener">${esc(name)}</a> <span class="sub">${src==='lichess'?'li':'cc'}</span>`;
+const oLink=(name,src)=>`<a href="${src==='lichess'?'https://lichess.org/@/':'https://www.chess.com/member/'}${encodeURIComponent(name)}" target="_blank" rel="noopener">${esc(name)}</a> <span class="src ${src==='lichess'?'li':'cc'}">${src==='lichess'?'Lichess':'Chess.com'}</span>`;
 function T(id,head,rows){
   const num=head.map(x=>x[0]==='#');
   $(id).innerHTML=rows.length?'<tr>'+head.map((x,i)=>`<th class="${num[i]?'n':''}">${num[i]?x.slice(1):x}</th>`).join('')+'</tr>'+rows.map(r=>'<tr>'+r.map((x,i)=>`<td class="${num[i]?'n':''}">${x}</td>`).join('')+'</tr>').join(''):'<tr><td class="sub">Nothing here yet (older cached games need a full re-sync).</td></tr>';
@@ -476,16 +510,18 @@ function render(){
   if(dr==='custom'){from=$('from').value?new Date($('from').value).getTime():0;to=$('to').value?new Date($('to').value).getTime()+864e5:Infinity}
   else if(dr!=='all')from=Date.now()-(+dr)*864e5;
   const col=$('color').value,sp=$('speed').value,ro=$('rated').checked,P=+$('plies').value||3,p=$('period').value,mode=$('mode').value,N=+$('topn').value||8;
-  const G=games.filter(g=>sel.has(g.src+':'+g.user)&&g.t>=from&&g.t<=to&&(col==='all'||g.color===col)&&(sp==='all'||g.speed===sp)&&(!ro||g.rated));
-  if(!G.length){extras([],[],{},p);$('acctcard').classList.add('hide');if(chart)chart.destroy();$('tbl').innerHTML='<tr><td>No games match these filters.</td></tr>';return}
+  const F=skip=>games.filter(g=>sel.has(g.src+':'+g.user)&&g.t>=from&&g.t<=to&&(col==='all'||g.color===col)&&(skip||sp==='all'||g.speed===sp)&&(!ro||g.rated));
+  const G=F(false);
+  if(!G.length){extras([],[],{},p,F(true));$('acctcard').classList.add('hide');if(chart)chart.destroy();$('tbl').innerHTML='<tr><td>No games match these filters.</td></tr>';return}
   const key=g=>gm==='family'?fam(g):gm==='full'?full(g):seq(g.moves,P);
   const tmin=Math.min(...G.map(g=>g.t)),tmax=Math.max(...G.map(g=>g.t));
   const periods=periodRange(tmin,tmax,p),idx=Object.fromEntries(periods.map((k,i)=>[k,i]));
   const ops={},totals=new Array(periods.length).fill(0);
+  const wd=Math.min(365,Math.max(60,(tmax-tmin)/864e5*.25))*864e5,tR=tmax-wd,tP=tmax-2*wd,tot3=[0,0,0];
   G.forEach(g=>{
     const k=key(g),i=idx[pkey(g.t,p)];
-    const o=ops[k]??={name:k,c:new Array(periods.length).fill(0),w:0,d:0,l:0,tot:0,fam:{}};
-    o.c[i]++;o[g.res]++;o.tot++;totals[i]++;const f=fam(g);o.fam[f]=(o.fam[f]||0)+1;
+    const o=ops[k]??={name:k,c:new Array(periods.length).fill(0),w:0,d:0,l:0,tot:0,fam:{},z:[0,0,0]};
+    o.c[i]++;o[g.res]++;o.tot++;totals[i]++;const z=g.t>tR?2:g.t>tP?1:0;o.z[z]++;tot3[z]++;const f=fam(g);o.fam[f]=(o.fam[f]||0)+1;
   });
   const list=Object.values(ops).sort((a,b)=>b.tot-a.tot);
   list.forEach(o=>{o.label=gm==='plies'?o.name+' — '+Object.entries(o.fam).sort((a,b)=>b[1]-a[1])[0][0]:o.name});
@@ -503,16 +539,21 @@ function render(){
     responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
     scales:{y:{stacked:mode!=='lines',max:share?100:undefined,title:{display:true,text:share?'% of games':'games'},grid:{color:cs.getPropertyValue('--bd')}},x:{grid:{display:false}}},
     plugins:{legend:{position:'bottom'},tooltip:{itemSort:(a,b)=>b.raw-a.raw,callbacks:{label:c=>`${c.dataset.label}: ${share?c.raw.toFixed(1)+'%':c.raw}`}}}}});
-  const n=periods.length,win=Math.max(2,Math.ceil(n*.15));
-  let h='<tr><th>Opening</th><th class="n">Games</th><th class="n">Win %</th><th>First played</th><th>Last played</th><th>Peak</th><th>Status</th></tr>';
+  const n=periods.length,sh=(a,t)=>t?100*a/t:0;
+  let h='<tr><th>Opening</th><th class="n">Games</th><th class="n">Win %</th><th>First played</th><th>Last played</th><th>Peak</th><th class="n">Share: previous → recent</th><th>Trend</th></tr>';
   list.slice(0,40).forEach(o=>{
     const first=o.c.findIndex(v=>v>0),last=n-1-[...o.c].reverse().findIndex(v=>v>0),peak=o.c.indexOf(Math.max(...o.c));
-    let st='Active';if(n>3){if(last<n-win)st='Dropped';else if(first>=n-win)st='New';}
-    h+=`<tr><td><span class="sw" style="background:${colorOf[o.name]||'transparent'}"></span>${o.label}</td><td class="n">${o.tot}</td><td class="n">${(100*o.w/o.tot).toFixed(0)}%</td><td>${periods[first]}</td><td>${periods[last]}</td><td>${periods[peak]} (${o.c[peak]})</td><td><span class="tag ${st}">${st}</span></td></tr>`;
+    const [nB,nP,nR]=o.z,sR=sh(nR,tot3[2]),sP=sh(nP,tot3[1]);
+    let st='Steady';
+    if(nR===0&&nP+nB>=3)st='Dropped';
+    else if(nP+nB===0&&nR>=3)st='New';
+    else if(nR>=3&&sR>=1.5*sP)st='Rising';
+    else if(nP>=3&&sR<=.5*sP)st='Falling';
+    h+=`<tr><td><span class="sw" style="background:${colorOf[o.name]||'transparent'}"></span>${o.label}</td><td class="n">${o.tot}</td><td class="n">${(100*o.w/o.tot).toFixed(0)}%</td><td>${periods[first]}</td><td>${periods[last]}</td><td>${periods[peak]} (${o.c[peak]})</td><td class="n">${sP.toFixed(0)}% → ${sR.toFixed(0)}%</td><td><span class="tag ${st}">${st}</span></td></tr>`;
   });
   $('tbl').innerHTML=h;
   compare(G,periods,idx,p);
-  extras(G,periods,idx,p);
+  extras(G,periods,idx,p,F(true));
 }
 (async()=>{games=await dbEvery();games.forEach(g=>g.src??='lichess');if(games.length){setStatus(games.length+' games loaded from cache.');show()}})();
 </script>
