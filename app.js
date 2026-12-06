@@ -295,7 +295,7 @@ function opponents(G){
     }
   });
   const all=Object.values(O),sc=o=>(o.w+o.d/2)/o.n,pct=o=>Math.round(100*sc(o))+'%',wdl=o=>`${o.w} / ${o.d} / ${o.l}`,date=t=>new Date(t).toISOString().slice(0,10);
-  const badge=t=>t?`<span class="tag Active">${esc(t)}</span>`:'';
+  const badge=t=>t?`<span class="tag title">${esc(t)}</span>`:'';
   T('ttitled',['Opponent','Title','#Games','#Score','#Peak'],
     all.filter(o=>o.ti).sort((a,b)=>tr(a.ti)-tr(b.ti)||b.n-a.n||b.peak-a.peak).slice(0,25).map(o=>[oLink(o.name,o.src),badge(o.ti),o.n,pct(o),o.peak||'–']));
   T('ttop',['Opponent','Title','#Peak','#Games','#Score'],

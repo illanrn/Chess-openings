@@ -10,7 +10,7 @@ const siteTag=src=>`<span class="src ${src==='lichess'?'li':'cc'}">${src==='lich
 const aLabel=k=>{const [s,...u]=k.split(':');return `${esc(u.join(':'))} ${siteTag(s)}`};
 const when=t=>new Date(t).toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'});
 const resWord=g=>g.res==='w'?'you won':g.res==='d'?'a draw':'you lost';
-const badge=t=>t?`<span class="tag">${esc(t)}</span>`:'';
+const badge=t=>t?`<span class="tag title">${esc(t)}</span>`:'';
 const glink=g=>{const u=gameUrl(g);return u?`<a class="pill" href="${u}" target="_blank" rel="noopener">View game ↗</a>`:''};
 const cnt=(arr,f)=>{const o={};arr.forEach(g=>{const k=f(g);if(k==null)return;const e=o[k]??={k,n:0,w:0,d:0,s:0,g0:g};e.n++;e.s+=scr(g);if(g.res==='w')e.w++;if(g.res==='d')e.d++});return Object.values(o).sort((a,b)=>b.n-a.n)};
 const bars=(rows,total)=>rows.map(r=>`<div class="bar"><div>${r.l}</div><div class="bt"><i style="width:${Math.max(1,100*r.v/total).toFixed(1)}%"></i></div><div class="bv">${r.t}</div></div>`).join('');
