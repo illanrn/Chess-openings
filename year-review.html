@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your year in chess</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="year">
+<div id="prog"></div>
+<div class="wrap">
+  <div id="setup" class="setup">
+    <div class="kick">Opening Trends</div>
+    <h1>Your year in chess</h1>
+    <p class="mut">Pick the accounts to include and a year. Only complete years are offered; the current year unlocks in December.</p>
+    <div id="yacc" class="accs"></div>
+    <div class="row"><select id="yy"></select><button id="begin">Begin</button><a href="index.html" class="back">← back to the tool</a></div>
+    <div id="ynote" class="mut"></div>
+    <p class="mut small">Games come from the cache of the main page in this browser. If it is empty, load a backup (JSON exported from the main page): <input type="file" id="yfile" accept=".json"></p>
+  </div>
+  <div id="stage" hidden>
+    <div id="slide" class="slide"></div>
+    <div class="nav"><button id="prev" aria-label="Previous">←</button><div id="dots"></div><span id="count"></span><button id="next" aria-label="Next">→</button><button id="exit" aria-label="Close">✕</button></div>
+  </div>
+</div>
+<script src="common.js"></script>
+<script src="year.js"></script>
+</body>
+</html>
