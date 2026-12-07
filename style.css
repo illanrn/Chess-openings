@@ -494,6 +494,57 @@ a {
 
 
 /* ==================================================
+   TOURNAMENT BADGES AND BEST RESULTS
+   Counters (wins, podiums, top 10%...) and the three best finishes.
+================================================== */
+
+.badges {
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px;
+    margin-top:12px;
+}
+
+/* One counter, for example "3 Podiums". */
+.badge {
+    border:1px solid var(--ac);
+    color:var(--ac);
+    border-radius:999px;
+    padding:3px 12px;
+    font-size:13px;
+}
+
+.badge b {
+    font-size:15px;
+}
+
+/* The three best results, side by side. */
+.tops {
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));
+    gap:12px;
+}
+
+.podium {
+    border:1px solid var(--bd);
+    border-radius:10px;
+    padding:12px 14px;
+}
+
+.podium .medal {
+    font-size:12px;
+    color:var(--mut);
+}
+
+.podium .pc {
+    font-size:26px;
+    font-weight:600;
+    color:var(--ac);
+    line-height:1.2;
+}
+
+
+/* ==================================================
    YEAR IN REVIEW: THEME
    Colours used only by year-review.html. The page is always dark.
    Gold accent: --gold. Win/draw/loss colours: --win, --draw, --loss.

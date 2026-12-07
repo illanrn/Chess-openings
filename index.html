@@ -74,6 +74,7 @@
 <div class="tab" data-t="ratings"><div class="card">
   <div class="row" style="margin-bottom:8px">
     <label>Accounts<select id="ragg"><option value="sep">Separate lines</option><option value="all">Combine into one line</option></select></label>
+    <label>View<select id="rview"><option value="end">End of period</option><option value="peak">Highest so far</option><option value="bands">Percentile bands</option></select></label>
     <label>Rating scale<select id="rscale"><option value="recorded">As recorded on each site</option><option value="lichess">Lichess scale</option><option value="chesscom">Chess.com scale</option><option value="fide">Estimated FIDE</option></select></label>
     <label>Manual adjustment (±)<input id="radj" type="number" value="0" style="width:90px"></label>
   </div>
@@ -116,10 +117,14 @@
 </div></div>
 <div class="tab" data-t="tournaments"><div class="card">
   <div class="row" style="margin-bottom:8px"><button id="tload" class="p">Load tournaments</button><span id="tmeta" class="sub" style="margin:0"></span></div>
-  <div class="sub">Read live from Lichess (Arena tournaments played) and Chess.com (finished tournaments) for the ticked accounts, then kept in this browser. Chess.com needs one request per tournament, so at most 150 of its listed tournaments are read. Uses the ticked accounts and the date range above.</div>
-  <div id="tsum" class="sub"></div>
-  <div class="chartwrap" style="height:260px"><canvas id="chart6"></canvas></div>
-  <div class="tw" style="margin-top:12px"><table id="ttour"></table></div>
+  <div class="sub">Read from Lichess (Arena tournaments played) and Chess.com (finished tournaments) for the ticked accounts, then kept in this browser. Chess.com needs one request per tournament, so at most 150 of its listed tournaments are read. Follows the ticked accounts and the date range above.</div>
+  <div id="tbadges" class="badges"></div>
+  <h3 class="h" style="margin-top:16px">Best results (share of the field you beat)</h3>
+  <div id="ttop3" class="tops"></div>
+  <h3 class="h" style="margin-top:18px">By kind of tournament</h3>
+  <div class="tw"><table id="ttype"></table></div>
+  <h3 class="h" style="margin-top:18px">All tournaments</h3>
+  <div class="tw"><table id="ttour"></table></div>
 </div></div>
 <div class="tab" data-t="compare"><div class="card">
   <div class="row" style="margin-bottom:8px">
