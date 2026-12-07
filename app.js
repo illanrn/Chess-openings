@@ -49,7 +49,7 @@ async function syncLichess(user){
     if(!g.opening||g.variant!=='standard')return;
     const color=g.players.white.user?.name?.toLowerCase()===user?'white':'black';
     const me=g.players[color],op=g.players[color==='white'?'black':'white'];
-    fresh.push(mkGame('lichess',user,g.id,g.createdAt,color,g.opening.name,cut(g.moves||''),!g.winner?'d':g.winner===color?'w':'l',g.speed,g.rated,{r:me.rating||0,or:op.rating||0,opp:op.user?.name||(op.aiLevel?'Stockfish AI':'Anonymous'),ot:op.user?.title||'',tc:g.clock?g.clock.initial+'+'+g.clock.increment:'',dur:g.clock&&g.lastMoveAt?okDur((g.lastMoveAt-g.createdAt)/1000):undefined,pl:(g.moves||'').split(' ').filter(Boolean).length,end:endL(g.status)}));
+    fresh.push(mkGame('lichess',user,g.id,g.createdAt,color,g.opening.name,cut(g.moves||''),!g.winner?'d':g.winner===color?'w':'l',g.speed,g.rated,{r:me.rating||0,or:op.rating||0,opp:op.user?.name||(op.aiLevel?'Stockfish AI':'Anonymous'),ot:op.user?.title||'',tc:g.clock?g.clock.initial+'+'+g.clock.increment:'',dur:g.clock&&g.lastMoveAt?okDur((g.lastMoveAt-g.createdAt)/1000):undefined,pl:(g.moves||'').split(' ').filter(Boolean).length,end:endL(g.status),prov:me.provisional?1:0}));
   };
   for(;;){const {done,value}=await reader.read();if(done)break;
     buf+=dec.decode(value,{stream:true});const ls=buf.split('\n');buf=ls.pop();ls.forEach(handle);
@@ -86,7 +86,16 @@ async function syncChesscom(user){
   }
   return n;
 }
-const syncOne=(src,user)=>src==='lichess'?syncLichess(user):syncChesscom(user);
+// Tournaments ride along with every sync. Chess.com needs one request per tournament, so only tournaments not cached yet are read.
+async function syncTourneys(src,user){
+  try{
+    setStatus(`${src} · ${user}: reading tournaments…`);
+    const known=$('full').checked?null:new Set(tItems.map(t=>t.key));
+    const items=await tourneys([src+':'+user],{limit:150,known,onProgress:setStatus});
+    if(items.length){await dbPutT(items.map(t=>({...t,fetched:Date.now()})));await tReload()}
+  }catch(e){}
+}
+async function syncOne(src,user){const n=await(src==='lichess'?syncLichess(user):syncChesscom(user));await syncTourneys(src,user);return n}
 
 $('go').onclick=async()=>{
   const {src,user}=acct();if(!user)return setStatus('Enter a username.');
@@ -198,40 +207,43 @@ function conv(x,from,to){
 const SPEEDS=['ultraBullet','bullet','blitz','rapid','classical','correspondence'];
 function ratings(GR,p){
   if(chart3){chart3.destroy();chart3=null}
-  const rg=GR.filter(g=>g.r>0),cnt={};
+  const prov=provSet(games),rg=GR.filter(g=>g.r>0&&!prov.has(g.key)),cnt={};
   rg.forEach(g=>cnt[g.speed]=(cnt[g.speed]||0)+1);
   if(!rspInit&&Object.keys(cnt).length){rspInit=true;rsp.add(Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0][0])}
   $('rspeeds').innerHTML=SPEEDS.filter(x=>cnt[x]).map(x=>`<label style="flex-direction:row;align-items:center;gap:5px;color:var(--fg);font-size:13px"><input type="checkbox" data-s="${x}" ${rsp.has(x)?'checked':''}>${x} (${cnt[x]})</label>`).join('');
   $('rspeeds').querySelectorAll('input').forEach(i=>i.onchange=()=>{i.checked?rsp.add(i.dataset.s):rsp.delete(i.dataset.s);render()});
   const R=rg.filter(g=>rsp.has(g.speed)).sort((a,b)=>a.t-b.t);
-  const view=$('rview').value,scale=$('rscale').value,agg=$('ragg').value==='all',adj=+$('radj').value||0,sc=agg&&scale==='recorded'?'lichess':scale;
+  const view=$('rview').value,scale=$('rscale').value,agg=$('ragg').value==='all',sc=agg&&scale==='recorded'?'lichess':scale;
+  $('radjw').classList.toggle('hide',sc!=='fide');   // the adjustment only exists for the FIDE estimate
+  const adj=sc==='fide'?(+$('radj').value||0):0;
   $('rnote').textContent=!rg.length?(GR.length?'No rating data cached yet. Tick "full re-sync" and sync your accounts once.':''):!R.length?'Pick at least one time control.':
-    (agg&&scale==='recorded'?'Combined lines need a common scale, so the Lichess scale is used. ':'')+(sc==='recorded'?'':'Conversion uses the ChessDojo universal rating converter (Sept 2024), built from Lichess classical and Chess.com rapid ratings, so other time controls are rough. FIDE is blank below about 1600 Lichess / 1150 Chess.com and unreliable above about 2300 online. Combined lines average each account\'s end-of-period rating.');
+    (agg&&scale==='recorded'?'Combined lines need a common scale, so the Lichess scale is used. ':'')+'Provisional ratings are left out (Lichess flags them after a full re-sync; otherwise the first 10 games per time control are skipped). '+
+    (sc==='recorded'?'':'Conversion uses the ChessDojo universal rating converter (Sept 2024), built from Lichess classical and Chess.com rapid ratings, so other time controls are rough. FIDE is blank below about 1600 Lichess / 1150 Chess.com and unreliable above about 2300 online. ')+
+    (view==='spread'?'Per account and time control: the shaded area covers the middle 50% of your ratings in each period (p25–p75, needs 5+ games), the solid line is the median, the dotted lines are the lowest and highest rating. ':'')+(agg?'Combined lines pool the accounts. ':'');
   if(!R.length)return;
-  const periods=periodRange(R[0].t,R[R.length-1].t,p),idx=Object.fromEntries(periods.map((k,i)=>[k,i]));
-  const S={};
+  const periods=periodRange(R[0].t,R[R.length-1].t,p),idx=Object.fromEntries(periods.map((k,i)=>[k,i])),S={};
   R.forEach(g=>{
-    const a=accKey(g),k=agg?g.speed:a+'|'+g.speed,o=S[k]??={speed:g.speed,acc:a,per:{}};
-    const arr=o.per[a]??=new Array(periods.length).fill(null),ix=idx[pkey(g.t,p)];arr[ix]=view==='peak'?Math.max(arr[ix]??0,g.r):g.r;
+    const a=accKey(g),k=agg?g.speed:a+'|'+g.speed,o=S[k]??={speed:g.speed,acc:a,last:{},raw:{}},ix=idx[pkey(g.t,p)];
+    (o.last[a]??=new Array(periods.length).fill(null))[ix]=g.r;(o.raw[a]??=periods.map(()=>[]))[ix].push(g.r);
   });
-  const multi=rsp.size>1,cs=getComputedStyle(document.body);
-  const ds=Object.values(S).map(s=>({label:(agg?'All accounts':s.acc.replace(':',' · '))+(multi?' · '+s.speed:''),
-    data:periods.map((_,j)=>{
-      const v=Object.entries(s.per).map(([a,arr])=>{const src=a.split(':')[0];return arr[j]==null?null:conv(arr[j],src,sc==='recorded'?src:sc)}).filter(x=>x!=null);
-      return v.length?Math.round(v.reduce((x,y)=>x+y,0)/v.length)+adj:null;
-    })})).sort((a,b)=>a.label<b.label?-1:1).map((d,i)=>({...d,borderColor:PAL[i%17],backgroundColor:PAL[i%17],spanGaps:true,tension:.15,borderWidth:2,pointRadius:periods.length>60?0:2}));
-  if(view==='peak')ds.forEach(d=>{let m=null;d.data=d.data.map(v=>v==null?m:(m=m==null?v:Math.max(m,v)))});
-  // Percentile bands: the spread of the ratings you actually played at in each period.
+  const multi=rsp.size>1,cs=getComputedStyle(document.body),cv=(r,a)=>{const src=a.split(':')[0];return conv(r,src,sc==='recorded'?src:sc)};
   const q=(a,f)=>{const s=a.slice().sort((x,y)=>x-y),i=(s.length-1)*f,lo=Math.floor(i);return s[lo]+(s[Math.ceil(i)]-s[lo])*(i-lo)};
-  const per=periods.map(()=>[]);
-  R.forEach(g=>{const src=g.src,v=conv(g.r,src,sc==='recorded'?src:sc);if(v!=null)per[idx[pkey(g.t,p)]].push(v+adj)});
-  const band=(f,extra)=>({data:per.map(a=>a.length>=5?Math.round(q(a,f)):null),spanGaps:true,pointRadius:0,tension:.2,...extra});
-  const bands=[band(.1,{label:'p10',borderWidth:0,backgroundColor:'rgba(59,111,212,.15)'}),band(.9,{label:'p90 (p10–p90 shaded)',borderWidth:0,fill:'-1',backgroundColor:'rgba(59,111,212,.15)'}),
-    band(.25,{label:'p25',borderWidth:0,backgroundColor:'rgba(59,111,212,.3)'}),band(.75,{label:'p75 (p25–p75 shaded)',borderWidth:0,fill:'-1',backgroundColor:'rgba(59,111,212,.3)'}),band(.5,{label:'Median',borderColor:PAL[0],backgroundColor:PAL[0],borderWidth:2.5})];
-  if(view==='bands')$('rnote').textContent+=' Bands pool every game of the selected accounts and time controls: the light area covers the middle 80% of your ratings in each period, the darker one the middle 50% (needs 5+ games in a period).';
-  const ttl={recorded:'rating (end of period)',lichess:'Lichess-scale rating',chesscom:'Chess.com-scale rating',fide:'estimated FIDE'}[sc];
-  chart3=new Chart($('chart3'),{type:'line',data:{labels:periods,datasets:view==='bands'?bands:ds},
-    options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},scales:{y:{title:{display:true,text:view==='peak'?'highest rating so far':ttl},grid:{color:cs.getPropertyValue('--bd')}},x:{grid:{display:false}}},plugins:{legend:{position:'bottom'}}}});
+  const cm=a=>{let m=null;return a.map(v=>v==null?m:(m=m==null?v:Math.max(m,v)))},ds=[];
+  Object.values(S).map(s=>({s,label:(agg?'All accounts':s.acc.replace(':',' · '))+(multi?' · '+s.speed:'')})).sort((a,b)=>a.label<b.label?-1:1).forEach((se,i)=>{
+    const col=PAL[i%17],s=se.s,L=se.label;
+    // every rating of the period (converted to the chosen scale), accounts of this line pooled
+    const pool=periods.map((_,j)=>Object.entries(s.raw).flatMap(([a,arr])=>arr[j].map(r=>cv(r,a))).filter(x=>x!=null).map(x=>x+adj));
+    const st=f=>pool.map(a=>f(a)),line=(label,data,extra)=>({label,data,borderColor:col,backgroundColor:col,borderWidth:2,spanGaps:true,tension:.15,pointRadius:periods.length>60?0:2,...extra});
+    const band=(lo,hi,tag,alpha)=>{const l=st(a=>a.length>=5?Math.round(q(a,lo)):null),h=st(a=>a.length>=5?Math.round(q(a,hi)):null);
+      return [{label:'·',hideTip:true,data:l,borderWidth:0,pointRadius:0,spanGaps:true,tension:.2},{label:`${L} ${tag}`,range:l,data:h,fill:'-1',backgroundColor:col+alpha,borderWidth:0,pointRadius:0,spanGaps:true,tension:.2}]};
+    if(view==='spread')ds.push(...band(.25,.75,'p25–p75','4d'),line(`${L} median`,st(a=>a.length>=5?Math.round(q(a,.5)):null),{borderWidth:2.5}),line(`${L} max`,st(a=>a.length?Math.max(...a):null),{borderDash:[2,4],borderWidth:1.5}),line(`${L} min`,st(a=>a.length?Math.min(...a):null),{borderDash:[2,4],borderWidth:1.5}));
+    else if(view==='peak')ds.push(line(L,cm(st(a=>a.length?Math.max(...a):null)),{}));
+    else ds.push(line(L,periods.map((_,j)=>{const v=Object.entries(s.last).map(([a,arr])=>arr[j]==null?null:cv(arr[j],a)).filter(x=>x!=null);return v.length?Math.round(v.reduce((x,y)=>x+y,0)/v.length)+adj:null}),{}));
+  });
+  const VL={end:'Last rating of each period',peak:'Cumulative maximum',spread:'Spread (min, p25–p75, median, max)'}[view],SL={recorded:'site rating',lichess:'Lichess scale',chesscom:'Chess.com scale',fide:'estimated FIDE'}[sc];
+  chart3=new Chart($('chart3'),{type:'line',data:{labels:periods,datasets:ds},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+    scales:{y:{min:0,title:{display:true,text:`${VL} · ${SL}`},grid:{color:cs.getPropertyValue('--bd')}},x:{grid:{display:false}}},
+    plugins:{legend:{position:'bottom',labels:{filter:i=>!ds[i.datasetIndex].hideTip}},tooltip:{filter:i=>!ds[i.datasetIndex].hideTip,callbacks:{label:c=>{const d=c.dataset;return d.range?`${d.label}: ${d.range[c.dataIndex]??'–'} to ${c.raw}`:`${d.label}: ${c.raw}`}}}}}});
 }
 
 function heat(G){
@@ -408,8 +420,8 @@ const medianOf=a=>{const s=a.slice().sort((x,y)=>x-y),m=s.length>>1;return s.len
 function tournTab(){
   const all=tItems,ts=all.reduce((m,t)=>Math.max(m,t.fetched||0),0),{from,to}=dateRange(),d=t=>new Date(t).toISOString().slice(0,10);
   const R=all.filter(t=>sel.has(t.src+':'+t.user)&&t.date>=from&&t.date<=to).sort((a,b)=>b.date-a.date),pct=t=>t.rank&&t.of?100*t.rank/t.of:null;
-  if(!$('tload').disabled)$('tmeta').textContent=ts?`Loaded ${new Date(ts).toLocaleString()} · ${all.length} tournaments cached`:'Not loaded yet.';
-  if(!R.length){['tbadges','ttop3'].forEach(i=>$(i).innerHTML='');$('ttype').innerHTML='';$('ttour').innerHTML=`<tr><td class="sub">${ts?'No tournaments match the ticked accounts and date range.':'Press "Load tournaments" to fetch them.'}</td></tr>`;return}
+  $('tmeta').textContent=ts?`Last updated ${new Date(ts).toLocaleString()} · ${all.length} tournaments cached`:'No tournaments yet.';
+  if(!R.length){['tbadges','ttop3'].forEach(i=>$(i).innerHTML='');$('ttype').innerHTML='';$('ttour').innerHTML=`<tr><td class="sub">${ts?'No tournaments match the ticked accounts and date range.':'Sync an account to fetch its tournaments.'}</td></tr>`;return}
   const ranked=R.filter(t=>pct(t)!=null);
   // Badges: how often you won, made the podium or finished in the top 10% / 25% of the field.
   $('tbadges').innerHTML=[['Played',R.length],['Wins',ranked.filter(t=>t.rank===1).length],['Podiums',ranked.filter(t=>t.rank<=3).length],['Top 10%',ranked.filter(t=>pct(t)<=10).length],['Top 25%',ranked.filter(t=>pct(t)<=25).length]].map(([l,v])=>`<span class="badge"><b>${v}</b> ${l}</span>`).join('');
@@ -422,16 +434,6 @@ function tournTab(){
   T('ttype',['Kind of tournament','Time control','#Played','#Median finish','#Best finish','#Podiums','#Avg points'],Object.values(K).sort((a,b)=>b.n-a.n).slice(0,15).map(g=>[esc(g.k),esc(g.speed||''),g.n,g.p.length?'top '+Math.round(medianOf(g.p))+'%':'–',g.best!=null?'top '+Math.ceil(g.best)+'%':'–',g.pod,(g.pts/g.n).toFixed(1)]));
   T('ttour',['Date','Tournament','Account','Time control','#Finish','#Top %','#Points'],R.slice(0,100).map(t=>[d(t.date),`<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.name)}</a>`,`${esc(t.user)} <span class="src ${t.src==='lichess'?'li':'cc'}">${t.src==='lichess'?'Lichess':'Chess.com'}</span>`,esc(t.speed||''),t.rank&&t.of?`${t.rank} of ${t.of}`:'–',t.rank&&t.of?Math.ceil(100*t.rank/t.of)+'%':'–',t.score!=null?t.score:'–']));
 }
-$('tload').onclick=async()=>{
-  const keys=[...sel];if(!keys.length){$('tmeta').textContent='Tick at least one account first.';return}
-  $('tload').disabled=true;
-  try{
-    const items=await tourneys(keys,{limit:150,onProgress:t=>$('tmeta').textContent=t});
-    await dbPutT(items.map(t=>({...t,fetched:Date.now()})));await tReload();
-  }catch(e){$('tmeta').textContent='Error: '+e.message}
-  $('tload').disabled=false;render();
-};
-
 let chart2=null;
 function compare(G,periods,idx,p){
   const keys=[...new Set(G.map(g=>g.src+':'+g.user))].sort();
@@ -454,6 +456,9 @@ function compare(G,periods,idx,p){
 function render(){
   if(!games.length)return;
   primeNames(games);
+  // Controls only show on the tabs they affect.
+  const tabNow=(document.querySelector('#tabs button.p')||{dataset:{t:'openings'}}).dataset.t;
+  document.querySelectorAll('[data-for]').forEach(e=>e.hidden=!e.dataset.for.split(' ').includes(tabNow));
   const dr=$('date').value;
   $('fromw').classList.toggle('hide',dr!=='custom');$('tow').classList.toggle('hide',dr!=='custom');
   const gm=$('group').value;$('pliesw').classList.toggle('hide',gm!=='plies');$('hint').classList.toggle('hide',gm!=='plies');

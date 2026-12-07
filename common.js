@@ -61,7 +61,7 @@ const pgnStart=(d,t)=>{const [Y,M,D]=(d||'').split('.').map(Number),[h,m,s]=(t||
 // ---------- Tournaments (best effort: a site that does not answer is skipped) ----------
 // keys: ["lichess:name","chesscom:name"]. Options: year (only that year), limit (Chess.com tournaments to read), onProgress(text).
 async function getJson(u){const r=await fetch(u);if(!r.ok)throw new Error(r.status);return r.json()}
-async function tourneys(keys,{year=null,limit=60,onProgress=()=>{}}={}){
+async function tourneys(keys,{year=null,limit=60,onProgress=()=>{},known=null}={}){
   const out=[],ok=ts=>ts&&(year==null||new Date(ts).getFullYear()===year);
   for(const k of keys){
     const src=k.split(':')[0],user=k.split(':').slice(1).join(':');
@@ -80,7 +80,7 @@ async function tourneys(keys,{year=null,limit=60,onProgress=()=>{}}={}){
         for(const [i,f] of list.entries()){   // one extra request each, to learn the date
           onProgress(`Chess.com ${user}: tournament ${i+1}/${list.length}…`);
           try{
-            const id=(f['@id']||f.url||'').split('/').pop(),t=await getJson('https://api.chess.com/pub/tournament/'+id),ts=(t.finish_time||t.start_time||0)*1000;
+            const id=(f['@id']||f.url||'').split('/').pop();if(known&&known.has('cc:'+user+':'+id))continue;const t=await getJson('https://api.chess.com/pub/tournament/'+id),ts=(t.finish_time||t.start_time||0)*1000;
             if(!ok(ts))continue;
             out.push({key:'cc:'+user+':'+id,src,user,name:t.name||id,url:f.url||t.url,rank:f.placement,of:f.total_players,score:f.points_awarded,games:(f.wins||0)+(f.draws||0)+(f.losses||0),wins:f.wins,draws:f.draws,losses:f.losses,speed:f.time_class||'',date:ts});
           }catch(e){}
@@ -89,4 +89,16 @@ async function tourneys(keys,{year=null,limit=60,onProgress=()=>{}}={}){
     }catch(e){}
   }
   return out;
+}
+
+// Provisional ratings (the "?" on Lichess) are not real ratings yet. Lichess flags them (g.prov, stored on sync);
+// without a flag (older cache, Chess.com) the first 10 games per account and time control are treated as provisional.
+function provSet(arr){
+  const set=new Set(),seq={};
+  arr.slice().sort((a,b)=>a.t-b.t).forEach(g=>{
+    if(g.prov===1){set.add(g.key);return}
+    if(g.prov===0)return;
+    const k=g.src+g.user+'|'+g.speed;seq[k]=(seq[k]||0)+1;if(seq[k]<=10)set.add(g.key);
+  });
+  return set;
 }
