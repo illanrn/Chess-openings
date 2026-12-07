@@ -9,7 +9,11 @@ const acct=()=>({src:$('site').value,user:$('user').value.trim().toLowerCase()})
 // lichess keys stay "user:id" (compatible with the older cache); chess.com keys are "cc:user:id"
 const mkGame=(src,user,id,t,color,name,moves,res,speed,rated,x={})=>({key:(src==='lichess'?'':'cc:')+user+':'+id,src,user,id,t,color,name:name||'Unknown',moves,res,speed,rated,...x});
 const cut=m=>m.split(' ').slice(0,24).join(' ');
-const cm=s=>cut(s.replace(/\{[^}]*\}/g,'').replace(/\$\d+/g,'').replace(/\d+\.+/g,'').replace(/[!?]+/g,'').replace(/1-0|0-1|1\/2-1\/2|\*/g,'').trim().split(/\s+/).join(' '));
+const cl=s=>s.replace(/\{[^}]*\}/g,'').replace(/\$\d+/g,'').replace(/\d+\.+/g,'').replace(/[!?]+/g,'').replace(/1-0|0-1|1\/2-1\/2|\*/g,'').trim().split(/\s+/).filter(Boolean);
+const cm=s=>cut(cl(s).join(' '));
+const pc=s=>cl(s).length;   // number of half-moves in the whole game
+const endL=s=>s==='mate'?'mate':s==='resign'?'resign':s==='stalemate'?'stalemate':s==='draw'?'draw':(s==='outoftime'||s==='timeout')?'time':'other';
+const endC=(a,b)=>{const r=[a,b];return r.includes('checkmated')?'mate':r.includes('resigned')?'resign':(r.includes('timeout')||r.includes('abandoned'))?'time':r.includes('stalemate')?'stalemate':r.some(x=>['agreed','repetition','insufficient','50move','timevsinsufficient'].includes(x))?'draw':'other'};
 const maxT=a=>a.reduce((m,g)=>g.t>m?g.t:m,0);
 async function merge(arr){await dbPut(arr);const m=new Map(games.map(g=>[g.key,g]));arr.forEach(g=>m.set(g.key,g));games=[...m.values()]}
 
@@ -22,8 +26,8 @@ function show(){
   const on=games.length>0;
   ['controls','tabs','chartcard','tablecard'].forEach(i=>$(i).classList.toggle('hide',!on));
   if(!on)$('acctcard').classList.add('hide');
-  chips();const miss=games.filter(g=>!g.opp||g.tc===undefined).length;
-  $('notice').textContent=miss?`${miss} cached games lack rating, opponent or time-control data (older cache). Tick "full re-sync" and sync those accounts once to fill it in.`:'';
+  chips();const miss=games.filter(g=>!g.opp||g.tc===undefined||g.pl===undefined).length;
+  $('notice').textContent=miss?`${miss} cached games lack newer data (ratings, opponents, time controls, move counts) (older cache). Tick "full re-sync" and sync those accounts once to fill it in.`:'';
   if(on)render();else if(chart)chart.destroy();
 }
 
@@ -41,10 +45,11 @@ async function syncLichess(user){
   const reader=res.body.getReader(),dec=new TextDecoder(),fresh=[];let buf='';
   const handle=line=>{
     if(!line.trim())return;const g=JSON.parse(line);
+    if(g.status==='aborted'||g.status==='noStart')return;
     if(!g.opening||g.variant!=='standard')return;
     const color=g.players.white.user?.name?.toLowerCase()===user?'white':'black';
     const me=g.players[color],op=g.players[color==='white'?'black':'white'];
-    fresh.push(mkGame('lichess',user,g.id,g.createdAt,color,g.opening.name,cut(g.moves||''),!g.winner?'d':g.winner===color?'w':'l',g.speed,g.rated,{r:me.rating||0,or:op.rating||0,opp:op.user?.name||(op.aiLevel?'Stockfish AI':'Anonymous'),ot:op.user?.title||'',tc:g.clock?g.clock.initial+'+'+g.clock.increment:'',dur:g.clock&&g.lastMoveAt?okDur((g.lastMoveAt-g.createdAt)/1000):undefined}));
+    fresh.push(mkGame('lichess',user,g.id,g.createdAt,color,g.opening.name,cut(g.moves||''),!g.winner?'d':g.winner===color?'w':'l',g.speed,g.rated,{r:me.rating||0,or:op.rating||0,opp:op.user?.name||(op.aiLevel?'Stockfish AI':'Anonymous'),ot:op.user?.title||'',tc:g.clock?g.clock.initial+'+'+g.clock.increment:'',dur:g.clock&&g.lastMoveAt?okDur((g.lastMoveAt-g.createdAt)/1000):undefined,pl:(g.moves||'').split(' ').filter(Boolean).length,end:endL(g.status)}));
   };
   for(;;){const {done,value}=await reader.read();if(done)break;
     buf+=dec.decode(value,{stream:true});const ls=buf.split('\n');buf=ls.pop();ls.forEach(handle);
@@ -75,7 +80,7 @@ async function syncChesscom(user){
       let name=(tag('ECOUrl')||g.eco||'').split('/').pop().split('?')[0].replace(/-/g,' ').replace(/\s+\d+\.+.*$/,'').trim()||tag('ECO');
       const moves=cm(pgn.slice(pgn.indexOf('\n\n')+2));
       out.push(mkGame('chesscom',user,(g.url||'').split('/').pop()||g.end_time,g.end_time*1000,white?'white':'black',name,moves,
-        me.result==='win'?'w':op.result==='win'?'l':'d',g.time_class==='daily'?'correspondence':g.time_class,!!g.rated,{r:me.rating||0,or:op.rating||0,opp:op.username,ot:'',tc:normTc(g.time_control),u:g.url||'',dur:g.time_class==='daily'?undefined:okDur(g.end_time-pgnStart(tag('UTCDate'),tag('UTCTime'))/1000)}));
+        me.result==='win'?'w':op.result==='win'?'l':'d',g.time_class==='daily'?'correspondence':g.time_class,!!g.rated,{r:me.rating||0,or:op.rating||0,opp:op.username,ot:'',tc:normTc(g.time_control),u:g.url||'',dur:g.time_class==='daily'?undefined:okDur(g.end_time-pgnStart(tag('UTCDate'),tag('UTCTime'))/1000),pl:pc(pgn.slice(pgn.indexOf('\n\n')+2)),end:endC(me.result,op.result)}));
     }
     await merge(out);n+=out.length;
   }
@@ -117,7 +122,7 @@ $('pgn').onchange=async e=>{
       const [Y,M,D]=(tag('UTCDate')||tag('Date')||'').split('.').map(Number),[h,m,sec]=(tag('UTCTime')||'0:0:0').split(':').map(Number);
       const t=Date.UTC(Y,M-1,D,h,m,sec);if(isNaN(t))continue;
       const ev=tag('Event')||'',sp=(ev.match(/ultrabullet|bullet|blitz|rapid|classical|correspondence/i)||['unknown'])[0];
-      out.push(mkGame('lichess',user,(tag('Site')||'').split('/').pop()||('pgn'+t),t,color,tag('Opening'),cm(chunk.slice(chunk.indexOf('\n\n')+2)),res,sp==='ultrabullet'?'ultraBullet':sp.toLowerCase(),/^Rated/i.test(ev),{r:+tag(color==='white'?'WhiteElo':'BlackElo')||0,or:+tag(color==='white'?'BlackElo':'WhiteElo')||0,opp:tag(color==='white'?'Black':'White')||'?',ot:tag(color==='white'?'BlackTitle':'WhiteTitle')||'',tc:normTc(tag('TimeControl'))}));
+      out.push(mkGame('lichess',user,(tag('Site')||'').split('/').pop()||('pgn'+t),t,color,tag('Opening'),cm(chunk.slice(chunk.indexOf('\n\n')+2)),res,sp==='ultrabullet'?'ultraBullet':sp.toLowerCase(),/^Rated/i.test(ev),{r:+tag(color==='white'?'WhiteElo':'BlackElo')||0,or:+tag(color==='white'?'BlackElo':'WhiteElo')||0,opp:tag(color==='white'?'Black':'White')||'?',ot:tag(color==='white'?'BlackTitle':'WhiteTitle')||'',tc:normTc(tag('TimeControl')),pl:pc(chunk.slice(chunk.indexOf('\n\n')+2)),end:(()=>{const t=tag('Termination')||'',b=cl(chunk.slice(chunk.indexOf('\n\n')+2));return /time|aband/i.test(t)?'time':(b.length&&b[b.length-1].endsWith('#'))?'mate':res==='d'?'draw':'resign'})()}));
     }
     await merge(out);setStatus(`Imported ${out.length} games. ${games.length} total cached. Press "Add / sync account" to fetch anything newer.`);
     show();
