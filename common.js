@@ -2,14 +2,20 @@
 const $=id=>document.getElementById(id);
 
 // ---------- IndexedDB cache (all accounts in one store) ----------
-const dbp=new Promise((res,rej)=>{const r=indexedDB.open('lot',1);
-  r.onupgradeneeded=()=>{r.result.createObjectStore('games',{keyPath:'key'}).createIndex('user','user')};
+const dbp=new Promise((res,rej)=>{const r=indexedDB.open('lot',2);
+  r.onupgradeneeded=()=>{const db=r.result;
+    if(!db.objectStoreNames.contains('games'))db.createObjectStore('games',{keyPath:'key'}).createIndex('user','user');
+    if(!db.objectStoreNames.contains('tourneys'))db.createObjectStore('tourneys',{keyPath:'key'})};
   r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 const rq=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 const dbEvery=async()=>rq((await dbp).transaction('games').objectStore('games').getAll());
-const dbTx=async fn=>{const db=await dbp;return new Promise((res,rej)=>{const tx=db.transaction('games','readwrite');fn(tx.objectStore('games'));tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})};
+const dbTx=async(fn,store='games')=>{const db=await dbp;return new Promise((res,rej)=>{const tx=db.transaction(store,'readwrite');fn(tx.objectStore(store));tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})};
 const dbPut=arr=>dbTx(s=>arr.forEach(g=>s.put(g)));
 const dbDel=keys=>dbTx(s=>keys.forEach(k=>s.delete(k)));
+// tournaments live in their own store of the same database, so backups and the year page share them
+const dbAllT=async()=>rq((await dbp).transaction('tourneys').objectStore('tourneys').getAll());
+const dbPutT=arr=>dbTx(s=>arr.forEach(t=>s.put(t)),'tourneys');
+const dbDelT=keys=>dbTx(s=>keys.forEach(k=>s.delete(k)),'tourneys');
 
 // ---------- Opening names: one canonical key per opening, whatever the site calls it ----------
 // Lichess says "Caro-Kann Defense", Chess.com says "Caro Kann Defense": both map to the same key.
@@ -67,7 +73,7 @@ async function tourneys(keys,{year=null,limit=60,onProgress=()=>{}}={}){
         (await r.text()).split('\n').filter(Boolean).forEach(l=>{
           const o=JSON.parse(l),t=o.tournament||{},p=o.player||{},ts=new Date(t.startsAt).getTime();
           if(!ok(ts))return;
-          out.push({src,user,name:t.fullName||t.name||'Arena',url:'https://lichess.org/tournament/'+t.id,rank:p.rank,of:t.nbPlayers,score:p.score,games:p.games,perf:p.performance,speed:(t.perf&&(t.perf.name||t.perf.key))||'',date:ts});
+          out.push({key:'lichess:'+user+':'+t.id,src,user,name:t.fullName||t.name||'Arena',url:'https://lichess.org/tournament/'+t.id,rank:p.rank,of:t.nbPlayers,score:p.score,games:p.games,perf:p.performance,speed:(t.perf&&(t.perf.name||t.perf.key))||'',date:ts});
         });
       }else{
         const dd=await getJson(`https://api.chess.com/pub/player/${encodeURIComponent(user)}/tournaments`),list=(dd.finished||[]).slice(0,limit);
@@ -76,7 +82,7 @@ async function tourneys(keys,{year=null,limit=60,onProgress=()=>{}}={}){
           try{
             const id=(f['@id']||f.url||'').split('/').pop(),t=await getJson('https://api.chess.com/pub/tournament/'+id),ts=(t.finish_time||t.start_time||0)*1000;
             if(!ok(ts))continue;
-            out.push({src,user,name:t.name||id,url:f.url||t.url,rank:f.placement,of:f.total_players,score:f.points_awarded,games:(f.wins||0)+(f.draws||0)+(f.losses||0),wins:f.wins,draws:f.draws,losses:f.losses,speed:f.time_class||'',date:ts});
+            out.push({key:'cc:'+user+':'+id,src,user,name:t.name||id,url:f.url||t.url,rank:f.placement,of:f.total_players,score:f.points_awarded,games:(f.wins||0)+(f.draws||0)+(f.losses||0),wins:f.wins,draws:f.draws,losses:f.losses,speed:f.time_class||'',date:ts});
           }catch(e){}
         }
       }

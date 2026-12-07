@@ -134,7 +134,7 @@ $('clr').onclick=async()=>{
   if(!user)return;
   if(!del.length)return setStatus('No cached games for '+k);
   if(!confirm(`Delete ${del.length} cached games for ${k}?`))return;
-  await dbDel(del.map(g=>g.key));games=games.filter(g=>!del.includes(g));sel.delete(k);seen.delete(k);
+  await dbDel(del.map(g=>g.key));await dbDelT(tItems.filter(t=>t.src===src&&t.user===user).map(t=>t.key));await tReload();games=games.filter(g=>!del.includes(g));sel.delete(k);seen.delete(k);
   setStatus('Removed '+k);show();
 };
 
@@ -142,7 +142,7 @@ $('clr').onclick=async()=>{
 $('exp').onclick=()=>{
   if(!games.length)return setStatus('Nothing to export yet.');
   const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([JSON.stringify({v:1,games})],{type:'application/json'}));
+  a.href=URL.createObjectURL(new Blob([JSON.stringify({v:2,games,tourneys:tItems})],{type:'application/json'}));
   a.download='opening-trends-backup-'+new Date().toISOString().slice(0,10)+'.json';
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
   setStatus(`Exported ${games.length} games.`);
@@ -154,6 +154,7 @@ $('imp').onchange=async e=>{
       const d=JSON.parse(await f.text()),arr=Array.isArray(d)?d:d.games;
       const ok=(arr||[]).filter(g=>g&&g.key&&g.user&&g.t&&typeof g.moves==='string').map(g=>({...g,src:g.src||'lichess'}));
       await merge(ok);n+=ok.length;
+      if(d.tourneys&&d.tourneys.length){await dbPutT(d.tourneys);await tReload()}
     }
     setStatus(`Imported ${n} games from ${files.length} file(s). ${games.length} total cached.`);show();
   }catch(err){setStatus('Backup import error: '+err.message)}
@@ -384,9 +385,8 @@ function compareTab(GN,kf){
 }
 
 // ---------- Tournaments tab ----------
-const TKEY='tourn:v1';
-let chart6=null;
-const tLoad=()=>{try{return JSON.parse(localStorage.getItem(TKEY)||'{}')}catch(e){return {}}};
+let chart6=null,tItems=[];
+const tReload=async()=>{tItems=await dbAllT()};
 function dateRange(){
   const dr=$('date').value;let from=0,to=Infinity;
   if(dr==='custom'){from=$('from').value?new Date($('from').value).getTime():0;to=$('to').value?new Date($('to').value).getTime()+864e5:Infinity}
@@ -394,11 +394,11 @@ function dateRange(){
   return {from,to};
 }
 function tournTab(){
-  const store=tLoad(),all=store.items||[],{from,to}=dateRange();
+  const all=tItems,ts=all.reduce((m,t)=>Math.max(m,t.fetched||0),0),{from,to}=dateRange();
   const R=all.filter(t=>sel.has(t.src+':'+t.user)&&t.date>=from&&t.date<=to).sort((a,b)=>b.date-a.date);
-  if(!$('tload').disabled)$('tmeta').textContent=store.ts?`Loaded ${new Date(store.ts).toLocaleString()} · ${all.length} tournaments cached`:'Not loaded yet.';
+  if(!$('tload').disabled)$('tmeta').textContent=ts?`Loaded ${new Date(ts).toLocaleString()} · ${all.length} tournaments cached`:'Not loaded yet.';
   if(chart6){chart6.destroy();chart6=null}
-  if(!R.length){$('tsum').textContent='';$('ttour').innerHTML=`<tr><td class="sub">${store.ts?'No tournaments match the ticked accounts and date range.':'Press "Load tournaments" to fetch them.'}</td></tr>`;return}
+  if(!R.length){$('tsum').textContent='';$('ttour').innerHTML=`<tr><td class="sub">${ts?'No tournaments match the ticked accounts and date range.':'Press "Load tournaments" to fetch them.'}</td></tr>`;return}
   const withRank=R.filter(t=>t.rank&&t.of),best=withRank.slice().sort((a,b)=>a.rank/a.of-b.rank/b.of)[0],bp=R.filter(t=>t.perf).sort((a,b)=>b.perf-a.perf)[0],pts=R.reduce((s,t)=>s+(+t.score||0),0);
   $('tsum').textContent=`${R.length} tournaments · ${pts} points`+(best?` · best finish ${best.rank} of ${best.of} (${best.name})`:'')+(bp?` · best performance ${bp.perf} (${bp.name})`:'');
   const d=t=>new Date(t).toISOString().slice(0,10),asc=withRank.slice().sort((a,b)=>a.date-b.date),cs=getComputedStyle(document.body);
@@ -412,8 +412,7 @@ $('tload').onclick=async()=>{
   $('tload').disabled=true;
   try{
     const items=await tourneys(keys,{limit:150,onProgress:t=>$('tmeta').textContent=t});
-    const keep=(tLoad().items||[]).filter(t=>!sel.has(t.src+':'+t.user));
-    localStorage.setItem(TKEY,JSON.stringify({ts:Date.now(),items:[...keep,...items]}));
+    await dbPutT(items.map(t=>({...t,fetched:Date.now()})));await tReload();
   }catch(e){$('tmeta').textContent='Error: '+e.message}
   $('tload').disabled=false;render();
 };
@@ -494,4 +493,4 @@ function render(){
   compare(G,periods,idx,p);
   extras(G,periods,idx,p,F(true),FN,kf);
 }
-(async()=>{games=await dbEvery();games.forEach(g=>g.src??='lichess');if(games.length){setStatus(games.length+' games loaded from cache.');show()}})();
+(async()=>{games=await dbEvery();games.forEach(g=>g.src??='lichess');await tReload();if(games.length){setStatus(games.length+' games loaded from cache.');show()}})();

@@ -165,7 +165,12 @@ async function build(){
     ${tit.length?`<div><h3>Titled players you faced</h3>${rowsHtml(tit.slice(0,6),e=>`${esc(e.g0.opp)} ${badge(titleOf(e.g0))} <small>${e.n} game${e.n>1?'s':''} · ${e.w}W ${e.d}D ${e.n-e.w-e.d}L</small>`)}</div>`:''}</div>`);
 
   // 11. tournaments (skipped when nothing comes back)
-  const tour=(await tourneys(accs.map(e=>e.k),{year:Y})).sort((a,b)=>(b.perf||0)-(a.perf||0)||(a.rank||1e9)-(b.rank||1e9));
+  let cachedT=(await dbAllT()).filter(t=>picked.has(t.src+':'+t.user));
+  if(!cachedT.length){   // first time: read every year once and keep it, like the games
+    const fresh=await tourneys(accs.map(e=>e.k),{limit:150});
+    if(fresh.length){await dbPutT(fresh.map(t=>({...t,fetched:Date.now()})));cachedT=fresh}
+  }
+  const tour=cachedT.filter(t=>new Date(t.date).getFullYear()===Y).sort((a,b)=>(b.perf||0)-(a.perf||0)||(a.rank||1e9)-(b.rank||1e9));
   if(tour.length){
     const bestR=tour.filter(t=>t.rank&&t.of).sort((a,b)=>a.rank/a.of-b.rank/b.of)[0],bestP=tour.filter(t=>t.perf).sort((a,b)=>b.perf-a.perf)[0],pts=tour.reduce((s,t)=>s+(+t.score||0),0);
     out.push(`<div class="kick">Events</div><h2>${tour.length} tournament${tour.length>1?'s':''} played</h2><div class="poster">
@@ -266,7 +271,7 @@ $('yfile').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
   try{
     const d=JSON.parse(await f.text()),arr=(Array.isArray(d)?d:d.games||[]).filter(g=>g&&g.key&&g.user&&g.t&&typeof g.moves==='string').map(g=>({...g,src:g.src||'lichess'}));
-    await dbPut(arr);all=await dbEvery();all.forEach(g=>g.src??='lichess');setup();$('ynote').textContent=`Loaded ${arr.length} games.`;
+    await dbPut(arr);if(d.tourneys&&d.tourneys.length)await dbPutT(d.tourneys);all=await dbEvery();all.forEach(g=>g.src??='lichess');setup();$('ynote').textContent=`Loaded ${arr.length} games.`;
   }catch(err){$('ynote').textContent='Could not read that file: '+err.message}
 };
 (async()=>{all=await dbEvery();all.forEach(g=>g.src??='lichess');setup()})();
