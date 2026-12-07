@@ -846,24 +846,7 @@ body.year {
     min-height:2px;
 }
 
-/* Card describing a single game, and its link button. */
-.year .gc {
-    border:1px solid var(--bd);
-    border-radius:14px;
-    padding:18px 20px;
-    background:var(--card);
-    max-width:560px;
-}
-
-.year .gc .opp {
-    font-family:Georgia,serif;
-    font-size:28px;
-}
-
-.year .gc .meta {
-    color:var(--mut);
-    margin-top:4px;
-}
+/* Link button under a game card. */
 
 .year .pill {
     display:inline-block;
@@ -959,6 +942,195 @@ body.year {
     color:var(--mut);
     font-size:13px;
     margin-top:4px;
+}
+
+
+/* ==================================================
+   YEAR IN REVIEW: GAME CARD
+   One game: result badge, you vs opponent with colour chips and ratings, then details.
+================================================== */
+
+/* Card container and its top line (result + date). */
+.year .mc {
+    border:1px solid var(--bd);
+    border-radius:16px;
+    padding:18px 20px;
+    background:var(--card);
+    max-width:560px;
+}
+
+.year .mc-top {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px;
+    margin-bottom:14px;
+}
+
+.year .mc-date {
+    color:var(--mut);
+    font-size:13px;
+}
+
+/* Result badge: green win, red loss, grey draw. */
+.year .res {
+    font-weight:700;
+    letter-spacing:.12em;
+    font-size:13px;
+    padding:3px 12px;
+    border-radius:999px;
+    border:1px solid var(--bd);
+}
+
+.year .res.w {
+    color:var(--win);
+    border-color:var(--win);
+}
+
+.year .res.l {
+    color:var(--loss);
+    border-color:var(--loss);
+}
+
+.year .res.d {
+    color:var(--draw);
+    border-color:var(--draw);
+}
+
+/* The two players side by side. */
+.year .mc-vs {
+    display:grid;
+    grid-template-columns:1fr auto 1fr;
+    gap:12px;
+    align-items:center;
+}
+
+.year .side {
+    display:flex;
+    flex-direction:column;
+    gap:4px;
+    align-items:flex-start;
+}
+
+.year .side .nm {
+    font-size:16px;
+    word-break:break-word;
+}
+
+.year .side .rt {
+    font-family:Georgia,serif;
+    font-size:34px;
+    line-height:1;
+    color:var(--gold);
+}
+
+.year .x {
+    color:var(--mut);
+    font-size:13px;
+    text-transform:uppercase;
+    letter-spacing:.2em;
+}
+
+/* Colour chip: shows who had White and who had Black. */
+.year .chip {
+    width:18px;
+    height:18px;
+    border-radius:50%;
+    border:2px solid var(--mut);
+}
+
+.year .chip.white {
+    background:#f2efe8;
+}
+
+.year .chip.black {
+    background:#111;
+}
+
+.year .mc-note {
+    margin-top:12px;
+    color:var(--gold);
+    font-size:14px;
+}
+
+.year .mc-meta {
+    color:var(--mut);
+    margin-top:12px;
+    font-size:14px;
+}
+
+
+/* ==================================================
+   YEAR IN REVIEW: HEATMAP, CHARTS AND SUMMARY
+   Year calendar with its view switch, openings score colours,
+   the rating line chart and the headline of the last page.
+================================================== */
+
+/* View switch above the calendar. Only the selected view is shown. */
+.year .seg {
+    display:flex;
+    gap:6px;
+    margin-bottom:10px;
+}
+
+.year .seg button {
+    padding:4px 12px;
+    font-size:13px;
+    border-radius:999px;
+}
+
+.year .seg button.on {
+    background:var(--gold);
+    color:#1a1405;
+    border-color:var(--gold);
+}
+
+.year .hmw .v {
+    display:none;
+}
+
+.year .hmw[data-mode=score] .v-score,
+.year .hmw[data-mode=activity] .v-activity,
+.year .hmw[data-mode=account] .v-account {
+    display:block;
+}
+
+/* Score colours for openings, and dimmed columns in the small bar charts. */
+.year .sc.good {
+    color:var(--win);
+}
+
+.year .sc.bad {
+    color:var(--loss);
+}
+
+.year .months i.dim {
+    opacity:.45;
+}
+
+/* Rating line chart (inline SVG). */
+.year .rsvg {
+    width:100%;
+    height:auto;
+}
+
+.year .rsvg .gl {
+    stroke:var(--bd);
+    stroke-width:1;
+}
+
+.year .rsvg .gt {
+    fill:var(--mut);
+    font-size:11px;
+}
+
+/* Headline of the summary page. */
+.year .sum-title {
+    font-family:Georgia,'Times New Roman',serif;
+    font-size:clamp(36px,8vw,84px);
+    line-height:1.05;
+    color:var(--gold);
+    margin:6px 0 10px;
 }
 
 
