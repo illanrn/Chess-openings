@@ -322,6 +322,16 @@ th.n {
     font-weight:400;
 }
 
+/* Fixed-height line above the heatmaps (colour legend or hint), so they never jump. */
+.hnote {
+    min-height:30px;
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    gap:12px;
+    margin-top:10px;
+}
+
 
 /* ==================================================
    CALENDAR GRID

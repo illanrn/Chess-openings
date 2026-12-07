@@ -83,36 +83,6 @@ function ratingSvg(series){
   return s+'</svg>';
 }
 
-// Tournaments (best effort: if a site does not answer, the page is simply skipped).
-async function getJson(u){const r=await fetch(u);if(!r.ok)throw new Error(r.status);return r.json()}
-async function tourneys(keys){
-  const out=[];
-  for(const k of keys){
-    const src=k.split(':')[0],user=k.split(':').slice(1).join(':');
-    try{
-      if(src==='lichess'){
-        const r=await fetch(`https://lichess.org/api/user/${encodeURIComponent(user)}/tournament/played?nb=300&performance=true`,{headers:{Accept:'application/x-ndjson'}});
-        if(!r.ok)continue;
-        (await r.text()).split('\n').filter(Boolean).forEach(l=>{
-          const o=JSON.parse(l),t=o.tournament||{},p=o.player||{},ts=new Date(t.startsAt).getTime();
-          if(!ts||new Date(ts).getFullYear()!==Y)return;
-          out.push({src,user,name:t.fullName||t.name||'Arena',url:'https://lichess.org/tournament/'+t.id,rank:p.rank,of:t.nbPlayers,score:p.score,games:p.games,perf:p.performance,speed:(t.perf&&(t.perf.name||t.perf.key))||'',date:ts});
-        });
-      }else{
-        const dd=await getJson(`https://api.chess.com/pub/player/${encodeURIComponent(user)}/tournaments`);
-        for(const f of (dd.finished||[]).slice(0,60)){   // one extra request each, to learn the date
-          try{
-            const id=(f['@id']||f.url||'').split('/').pop(),t=await getJson('https://api.chess.com/pub/tournament/'+id),ts=(t.finish_time||t.start_time||0)*1000;
-            if(!ts||new Date(ts).getFullYear()!==Y)continue;
-            out.push({src,user,name:t.name||id,url:f.url||t.url,rank:f.placement,of:f.total_players,score:f.points_awarded,games:(f.wins||0)+(f.draws||0)+(f.losses||0),wins:f.wins,draws:f.draws,losses:f.losses,speed:f.time_class||'',date:ts});
-          }catch(e){}
-        }
-      }
-    }catch(e){}
-  }
-  return out;
-}
-
 async function build(){
   const mine=all.filter(g=>picked.has(accKey(g))),G=mine.filter(g=>yrOf(g)===Y).sort((a,b)=>a.t-b.t);
   const before=mine.filter(g=>yrOf(g)<Y),lastY=mine.filter(g=>yrOf(g)===Y-1),n=G.length,out=[];
@@ -121,11 +91,11 @@ async function build(){
   const W=G.filter(g=>g.res==='w').length,D=G.filter(g=>g.res==='d').length,L=n-W-D,score=Math.round(100*(W+D/2)/n);
 
   // 1. hello
-  out.push(`<div class="kick">Opening Trends presents</div><h1>${Y}</h1><div class="lead">in chess</div><div class="mut">Stats for ${accs.map(e=>aLabel(e.k)).join(' · ')}</div>`);
+  out.push(`<h1>${Y}</h1><div class="lead">in chess</div><div class="mut">Stats for ${accs.map(e=>aLabel(e.k)).join(' · ')}</div>`);
 
   // 2. games, win rate, heatmap
   const days=new Set(G.map(g=>dkey(new Date(g.t)))).size,wo=G.filter(g=>g.or),avgOr=wo.length?Math.round(wo.reduce((s,g)=>s+g.or,0)/wo.length):0;
-  out.push(`<div class="kick">Games played</div><div class="n mid" data-count="${n}">${n}</div><div class="l">games · ${score}% score · ${days} days at the board</div>
+  out.push(`<div class="kick">Games</div><h2><span data-count="${n}">${n}</span> games, ${score}% score</h2><div class="l">${days} days at the board</div>
     <div class="strip"><i class="w" style="flex:${W}"></i><i class="d" style="flex:${D}"></i><i class="l" style="flex:${L}"></i></div>
     <div class="mut small">${W} wins · ${D} draws · ${L} losses${avgOr?` · average opponent rating ${avgOr}`:''}${accs.length>1?` · ${accs.map(e=>`${esc(e.k.split(':').slice(1).join(':'))} ${e.n}`).join(', ')}`:''}</div>
     <div style="margin-top:18px">${heatBlock(G,accKeys)}</div>`);
@@ -138,9 +108,9 @@ async function build(){
   const hr=Array(24).fill(0),wd=Array(7).fill(0);G.forEach(g=>{const d=new Date(g.t);hr[d.getHours()]++;wd[(d.getDay()+6)%7]++});
   const part=[0,1,2,3].map(i=>hr.slice(i*6,i*6+6).reduce((a,b)=>a+b,0)),hb=part.indexOf(Math.max(...part)),ph=hr.indexOf(Math.max(...hr)),pw=wd.indexOf(Math.max(...wd));
   const PART=['night owl (after midnight)','morning player','afternoon player','evening regular'];
-  out.push(`<div class="kick">Time at the board</div><div class="lead">${QUIP[fav]||'Every clock counts.'}</div>
-    <div class="n mid">${fmtH(tot)}<span class="l"> hours</span></div>
+  out.push(`<div class="kick">Time</div><h2>About ${fmtH(tot)} hours at the board</h2>
     <div class="l">${hrs>=48?`${(hrs/24).toFixed(1)} days non-stop`:`about ${Math.max(1,Math.round(hrs/2))} feature film${hrs>=3?'s':''} back to back`}</div>
+    <div class="lead" style="margin:14px 0 0">${QUIP[fav]||'Every clock counts.'}</div>
     <div class="two" style="margin-top:22px"><div><h3>Time controls</h3>${bars(sp.map(e=>({l:e.k,v:e.n,t:`${e.n} · ${Math.round(100*e.n/n)}%`})),n)}
       <div class="mut small" style="margin-top:8px">Favourite formats: ${fm.slice(0,3).map(e=>`${esc(e.k)} (${e.n})`).join(' · ')||'–'}</div></div>
     <div><h3>When you play</h3><div class="mut" style="margin-bottom:6px">A ${PART[hb]}. Busiest: ${LONG[pw]}s around ${ph}:00.</div>
@@ -148,22 +118,22 @@ async function build(){
     <div class="mut small" style="margin-top:12px">${nM?`Measured from real durations for ${Math.round(100*nM/(nM+nE))}% of games; `:''}${nE?'the rest estimated as initial time + 40 × increment. ':''}Daily games are not counted.</div>`);
 
   // 4. first game
-  out.push(`<div class="kick">Where it began</div><h2>Your first game of ${Y}</h2>${mc(G[0])}`);
+  out.push(`<div class="kick">First game</div><h2>The year started with ${G[0].res==='w'?'a win':G[0].res==='l'?'a loss':'a draw'}</h2>${mc(G[0])}`);
 
   // 5. surprises
   const H=G.filter(g=>g.or&&real(g)),bw=H.filter(g=>g.res==='w').sort((a,b)=>b.or-a.or)[0],tl=H.filter(g=>g.res==='l'&&g.r).sort((a,b)=>(a.or-a.r)-(b.or-b.r))[0];
-  if(bw||tl)out.push(`<div class="kick">Surprises</div><h2>The best win and the toughest loss</h2><div class="two">${bw?`<div><h3>Best win</h3>${mc(bw,bw.r?`Highest-rated opponent you beat, ${bw.or-bw.r>=0?'+':''}${bw.or-bw.r} points from you`:'Highest-rated opponent you beat')}</div>`:''}${tl?`<div><h3>Toughest loss</h3>${mc(tl,`The loss with the biggest rating gap in your favour: ${tl.r-tl.or} points`)}</div>`:''}</div>`);
+  if(bw||tl)out.push(`<div class="kick">Results</div><h2>The year's surprises</h2><div class="two">${bw?`<div><h3>Best win</h3>${mc(bw,bw.r?`Highest-rated opponent you beat, ${bw.or-bw.r>=0?'+':''}${bw.or-bw.r} points from you`:'Highest-rated opponent you beat')}</div>`:''}${tl?`<div><h3>Biggest upset against you</h3>${mc(tl,`The loss with the biggest rating gap in your favour: ${tl.r-tl.or} points`)}</div>`:''}</div>`);
 
   // 6. extremes (in moves; resignations are left out because people cancel games on move 1)
   const P=G.filter(g=>g.pl>0&&g.end),pick=(arr,f)=>arr.slice().sort(f)[0],byLen=(a,b)=>a.pl-b.pl;
   const longG=pick(P,(a,b)=>b.pl-a.pl),sW=pick(P.filter(g=>g.end==='mate'&&g.res==='w'),byLen),sL=pick(P.filter(g=>g.end==='mate'&&g.res==='l'),byLen),sD=pick(P.filter(g=>g.res==='d'&&g.pl>=10),byLen);
   const it=(t,g)=>g?`<div><h3>${t}</h3>${mc(g)}</div>`:'';
-  if(longG)out.push(`<div class="kick">Extremes</div><h2>Marathons and miniatures</h2><div class="two">${it('Longest game',longG)}${it('Shortest win (checkmate)',sW)}${it('Shortest loss (checkmate)',sL)}${it('Shortest draw (5+ moves)',sD)}</div><div class="mut small" style="margin-top:12px">Resignations and time-outs are left out of the shortest games.</div>`);
+  if(longG)out.push(`<div class="kick">Records</div><h2>Longest and shortest games</h2><div class="two">${it('Longest game',longG)}${it('Shortest win (checkmate)',sW)}${it('Shortest loss (checkmate)',sL)}${it('Shortest draw (5+ moves)',sD)}</div><div class="mut small" style="margin-top:12px">Resignations and time-outs are left out of the shortest games.</div>`);
 
   // 7. openings: repertoire by colour
   const famsNow=cnt(G,fam),col=c=>cnt(G.filter(g=>g.color===c),fam);
   const cw=col('white'),cb=col('black'),side=(t,arr)=>`<div><h3>${t} · ${arr.reduce((s,e)=>s+e.n,0)} games</h3>${arr.slice(0,6).map(e=>obar(e,arr[0].n)).join('')||'<div class="mut">–</div>'}</div>`;
-  out.push(`<div class="kick">Repertoire</div><h2>What you played</h2><div class="two">${side('As White',cw)}${side('As Black',cb)}</div><div class="mut small" style="margin-top:12px">Bar = number of games, percentage = score.</div>`);
+  out.push(`<div class="kick">Openings</div><h2>What you played</h2><div class="two">${side('As White',cw)}${side('As Black',cb)}</div><div class="mut small" style="margin-top:12px">Bar = number of games, percentage = score.</div>`);
 
   // 8. openings: movers compared with last year
   const prevN=cnt(lastY,fam),pm=Object.fromEntries(prevN.map(e=>[e.k,e.n])),beforeSet=new Set(before.map(fam));
@@ -173,7 +143,7 @@ async function build(){
   const risers=delta.filter(x=>x.d>=3&&x.e.n>=8&&x.p>0).sort((a,b)=>b.d-a.d).slice(0,4),fallers=delta.filter(x=>x.d<=-3&&x.p>=8).sort((a,b)=>a.d-b.d).slice(0,4);
   const nowSet=Object.fromEntries(famsNow.map(e=>[e.k,e.n])),dropped=prevN.filter(e=>e.n>=10&&(nowSet[e.k]||0)<=1).slice(0,4);
   const lst=(t,arr,f)=>`<div><h3>${t}</h3>${rowsHtml(arr,f)}</div>`;
-  if(fresh.length||risers.length||fallers.length||dropped.length)out.push(`<div class="kick">Movement</div><h2>New, rising, fading, gone</h2><div class="two">
+  if(fresh.length||risers.length||fallers.length||dropped.length)out.push(`<div class="kick">Openings</div><h2>What changed since ${Y-1}</h2><div class="two">
     ${lst('New this year',fresh.slice(0,4),e=>`${esc(disp(e.k))} <small>${e.n} games · ${pc(e)} score</small>`)}
     ${lst(`Rising vs ${Y-1}`,risers,x=>`${esc(disp(x.e.k))} <small>${sh(x.p,lastY.length).toFixed(0)}% → ${sh(x.e.n,n).toFixed(0)}% of games</small>`)}
     ${lst(`Fading vs ${Y-1}`,fallers,x=>`${esc(disp(x.e.k))} <small>${sh(x.p,lastY.length).toFixed(0)}% → ${sh(x.e.n,n).toFixed(0)}% of games</small>`)}
@@ -182,7 +152,7 @@ async function build(){
   // 9. openings: variety and the best / worst
   const lines=new Set(G.map(g=>g.moves.split(' ').slice(0,6).join(' ')).filter(Boolean)).size,top3=famsNow.slice(0,3).reduce((s,e)=>s+e.n,0);
   const ranked=famsNow.filter(e=>e.n>=10).sort((a,b)=>b.s/b.n-a.s/a.n),bestO=ranked[0],worstO=ranked.length>1?ranked[ranked.length-1]:null;
-  out.push(`<div class="kick">Variety</div><h2>How wide is your repertoire?</h2><div class="two"><div><div class="n mid" data-count="${famsNow.length}">${famsNow.length}</div><div class="l">opening families${prevN.length?` (${prevN.length} in ${Y-1})`:''}</div></div>
+  out.push(`<div class="kick">Openings</div><h2>How wide your repertoire is</h2><div class="two"><div><div class="n mid" data-count="${famsNow.length}">${famsNow.length}</div><div class="l">opening families${prevN.length?` (${prevN.length} in ${Y-1})`:''}</div></div>
     <div><div class="n mid" data-count="${lines}">${lines}</div><div class="l">distinct lines in the first three moves</div></div></div>
     <p class="mut" style="margin-top:16px">Your top three families made up ${Math.round(100*top3/n)}% of your games.</p>
     ${bestO?`<div class="two" style="margin-top:8px"><div><h3>Treated you best</h3><div class="li-row">${esc(disp(bestO.k))} <small>${pc(bestO)} score over ${bestO.n} games</small></div></div>${worstO?`<div><h3>Gave you the most trouble</h3><div class="li-row">${esc(disp(worstO.k))} <small>${pc(worstO)} score over ${worstO.n} games</small></div></div>`:''}</div>`:''}
@@ -190,15 +160,15 @@ async function build(){
 
   // 10. people
   const opp=cnt(G.filter(real),g=>g.src+':'+g.opp.toLowerCase()).filter(e=>e.n>=2),tit=cnt(G.filter(g=>real(g)&&titleOf(g)),g=>g.src+':'+g.opp.toLowerCase()).sort((a,b)=>tr(titleOf(a.g0))-tr(titleOf(b.g0))||b.n-a.n);
-  if(opp.length||tit.length)out.push(`<div class="kick">People to remember</div><h2>${opp.length?'Your regular opponents':'Titled opponents'}</h2><div class="two">
+  if(opp.length||tit.length)out.push(`<div class="kick">Opponents</div><h2>${opp.length?'Who you played most':'Titled opponents you faced'}</h2><div class="two">
     ${opp.length?`<div><h3>Most played</h3>${opp.slice(0,5).map(e=>`<div class="bar"><div>${esc(e.g0.opp)} ${siteTag(e.g0.src)}</div><div class="bt"><i style="width:${(100*e.n/opp[0].n).toFixed(1)}%"></i></div><div class="bv">${e.n} · ${e.w}W ${e.d}D ${e.n-e.w-e.d}L</div></div>`).join('')}</div>`:''}
     ${tit.length?`<div><h3>Titled players you faced</h3>${rowsHtml(tit.slice(0,6),e=>`${esc(e.g0.opp)} ${badge(titleOf(e.g0))} <small>${e.n} game${e.n>1?'s':''} · ${e.w}W ${e.d}D ${e.n-e.w-e.d}L</small>`)}</div>`:''}</div>`);
 
   // 11. tournaments (skipped when nothing comes back)
-  const tour=(await tourneys(accs.map(e=>e.k))).sort((a,b)=>(b.perf||0)-(a.perf||0)||(a.rank||1e9)-(b.rank||1e9));
+  const tour=(await tourneys(accs.map(e=>e.k),{year:Y})).sort((a,b)=>(b.perf||0)-(a.perf||0)||(a.rank||1e9)-(b.rank||1e9));
   if(tour.length){
     const bestR=tour.filter(t=>t.rank&&t.of).sort((a,b)=>a.rank/a.of-b.rank/b.of)[0],bestP=tour.filter(t=>t.perf).sort((a,b)=>b.perf-a.perf)[0],pts=tour.reduce((s,t)=>s+(+t.score||0),0);
-    out.push(`<div class="kick">Tournaments</div><h2>${tour.length} tournament${tour.length>1?'s':''} played</h2><div class="poster">
+    out.push(`<div class="kick">Events</div><h2>${tour.length} tournament${tour.length>1?'s':''} played</h2><div class="poster">
       ${bestR?`<div class="tile"><h4>Best finish</h4><div class="v">${bestR.rank} of ${bestR.of}</div><div class="s">${esc(bestR.name)}</div></div>`:''}
       ${bestP?`<div class="tile"><h4>Best performance</h4><div class="v">${bestP.perf}</div><div class="s">${esc(bestP.name)}</div></div>`:''}
       <div class="tile"><h4>Points scored</h4><div class="v">${pts}</div><div class="s">across all tournaments</div></div></div>
@@ -211,7 +181,7 @@ async function build(){
   const rr=Object.values(rt).filter(e=>e.n>=20).sort((a,b)=>b.n-a.n).slice(0,4);
   if(rr.length){
     const series=rr.map((e,i)=>({color:PALY[i],pts:Object.entries(e.m).map(([m,v])=>[+m,v[1]]).sort((a,b)=>a[0]-b[0])}));
-    out.push(`<div class="kick">Progress</div><h2>Rating journey</h2>${ratingSvg(series)}
+    out.push(`<div class="kick">Rating</div><h2>Your rating over the year</h2>${ratingSvg(series)}
       <div style="margin-top:8px">${rr.map((e,i)=>`<div class="li-row"><span class="sw" style="background:${PALY[i]}"></span>${aLabel(e.k.split('|')[0])} · ${e.sp} <small>${e.a} → ${e.b} (${e.b-e.a>0?'+':''}${e.b-e.a}) · peak ${e.pk} · ${e.n} games</small></div>`).join('')}</div>`);
   }
 
@@ -222,7 +192,7 @@ async function build(){
   const sig=(arr)=>arr[0]?esc(disp(arr[0].k)):'';
   const tile=(h,v,s)=>`<div class="tile"><h4>${h}</h4><div class="v">${v}</div><div class="s">${s||''}</div></div>`;
   const tiles=[tile('Games',n,`${score}% score`),tile('At the board',fmtH(tot)+' h',`${days} days played`),bw?tile('Best win',bw.or,esc(bw.opp)):'',opp[0]?tile('Top rival',esc(opp[0].g0.opp),`${opp[0].n} games`):'',tour.length?tile('Tournaments',tour.length,'played'):''].join('');
-  out.push(`<div class="kick">${Y} in one line</div><div class="sum-title">${title}</div>
+  out.push(`<div class="kick">Summary</div><div class="sum-title">${title}</div>
     <div class="lead">${trait?trait+' · ':''}${sig(cw)?`${sig(cw)} with White`:''}${sig(cw)&&sig(cb)?', ':''}${sig(cb)?`${sig(cb)} with Black`:''}.</div>
     <div class="poster">${tiles}</div>
     <div class="noprint" style="margin-top:22px"><button onclick="window.print()">Print / save as PDF</button> <span class="exp"><button onclick="exportHtml()">Download as one HTML file</button></span></div>`);

@@ -51,3 +51,36 @@ const gameUrl=g=>g.src==='lichess'?'https://lichess.org/'+g.id:(g.u||'');
 // game duration in seconds when the site gives start and end times; undefined otherwise
 const okDur=s=>s>0&&s<28800?Math.round(s):undefined;
 const pgnStart=(d,t)=>{const [Y,M,D]=(d||'').split('.').map(Number),[h,m,s]=(t||'').split(':').map(Number);return Date.UTC(Y,M-1,D,h,m,s)};
+
+// ---------- Tournaments (best effort: a site that does not answer is skipped) ----------
+// keys: ["lichess:name","chesscom:name"]. Options: year (only that year), limit (Chess.com tournaments to read), onProgress(text).
+async function getJson(u){const r=await fetch(u);if(!r.ok)throw new Error(r.status);return r.json()}
+async function tourneys(keys,{year=null,limit=60,onProgress=()=>{}}={}){
+  const out=[],ok=ts=>ts&&(year==null||new Date(ts).getFullYear()===year);
+  for(const k of keys){
+    const src=k.split(':')[0],user=k.split(':').slice(1).join(':');
+    try{
+      if(src==='lichess'){
+        onProgress(`Lichess ${user}: reading tournaments…`);
+        const r=await fetch(`https://lichess.org/api/user/${encodeURIComponent(user)}/tournament/played?nb=500&performance=true`,{headers:{Accept:'application/x-ndjson'}});
+        if(!r.ok)continue;
+        (await r.text()).split('\n').filter(Boolean).forEach(l=>{
+          const o=JSON.parse(l),t=o.tournament||{},p=o.player||{},ts=new Date(t.startsAt).getTime();
+          if(!ok(ts))return;
+          out.push({src,user,name:t.fullName||t.name||'Arena',url:'https://lichess.org/tournament/'+t.id,rank:p.rank,of:t.nbPlayers,score:p.score,games:p.games,perf:p.performance,speed:(t.perf&&(t.perf.name||t.perf.key))||'',date:ts});
+        });
+      }else{
+        const dd=await getJson(`https://api.chess.com/pub/player/${encodeURIComponent(user)}/tournaments`),list=(dd.finished||[]).slice(0,limit);
+        for(const [i,f] of list.entries()){   // one extra request each, to learn the date
+          onProgress(`Chess.com ${user}: tournament ${i+1}/${list.length}…`);
+          try{
+            const id=(f['@id']||f.url||'').split('/').pop(),t=await getJson('https://api.chess.com/pub/tournament/'+id),ts=(t.finish_time||t.start_time||0)*1000;
+            if(!ok(ts))continue;
+            out.push({src,user,name:t.name||id,url:f.url||t.url,rank:f.placement,of:f.total_players,score:f.points_awarded,games:(f.wins||0)+(f.draws||0)+(f.losses||0),wins:f.wins,draws:f.draws,losses:f.losses,speed:f.time_class||'',date:ts});
+          }catch(e){}
+        }
+      }
+    }catch(e){}
+  }
+  return out;
+}
