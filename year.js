@@ -170,14 +170,14 @@ async function build(){
     const fresh=await tourneys(accs.map(e=>e.k),{limit:150});
     if(fresh.length){await dbPutT(fresh.map(t=>({...t,fetched:Date.now()})));cachedT=fresh}
   }
-  const tour=cachedT.filter(t=>new Date(t.date).getFullYear()===Y).sort((a,b)=>(b.perf||0)-(a.perf||0)||(a.rank||1e9)-(b.rank||1e9));
+  const tour=cachedT.filter(t=>new Date(t.date).getFullYear()===Y).sort((a,b)=>(a.rank/a.of||2)-(b.rank/b.of||2));
   if(tour.length){
-    const bestR=tour.filter(t=>t.rank&&t.of).sort((a,b)=>a.rank/a.of-b.rank/b.of)[0],bestP=tour.filter(t=>t.perf).sort((a,b)=>b.perf-a.perf)[0],pts=tour.reduce((s,t)=>s+(+t.score||0),0);
+    const bestR=tour.filter(t=>t.rank&&t.of).sort((a,b)=>a.rank/a.of-b.rank/b.of)[0],pts=tour.reduce((s,t)=>s+(+t.score||0),0);
     out.push(`<div class="kick">Events</div><h2>${tour.length} tournament${tour.length>1?'s':''} played</h2><div class="poster">
       ${bestR?`<div class="tile"><h4>Best finish</h4><div class="v">${bestR.rank} of ${bestR.of}</div><div class="s">${esc(bestR.name)}</div></div>`:''}
-      ${bestP?`<div class="tile"><h4>Best performance</h4><div class="v">${bestP.perf}</div><div class="s">${esc(bestP.name)}</div></div>`:''}
+      <div class="tile"><h4>Podiums</h4><div class="v">${tour.filter(t=>t.rank&&t.rank<=3).length}</div><div class="s">top-three finishes</div></div>
       <div class="tile"><h4>Points scored</h4><div class="v">${pts}</div><div class="s">across all tournaments</div></div></div>
-      <div style="margin-top:16px">${rowsHtml(tour.slice(0,6),t=>`<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.name)}</a> ${siteTag(t.src)} <small>${t.rank&&t.of?`${t.rank} of ${t.of} · `:''}${t.score!=null?`${t.score} pts · `:''}${t.perf?`performance ${t.perf} · `:''}${esc(t.speed)}</small>`)}</div>`);
+      <div style="margin-top:16px">${rowsHtml(tour.slice(0,6),t=>`<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.name)}</a> ${siteTag(t.src)} <small>${t.rank&&t.of?`${t.rank} of ${t.of} · `:''}${t.score!=null?`${t.score} pts · `:''}${esc(t.speed)}</small>`)}</div>`);
   }
 
   // 12. rating graph
