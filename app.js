@@ -179,7 +179,7 @@ document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('p',x===b));
   render();
 });
-function extras(G,periods,idx,p,GR,GN,kf){ratings(GR,p);tcmix(GR,p);heat(G);opponents(G);compareTab(GN,kf)}
+function extras(G,periods,idx,p,GR,GN,kf){ratings(GR,p);tcmix(GR,p);heat(G);opponents(G);compareTab(GN,kf);tournTab()}
 
 let chart3=null;const rsp=new Set();let rspInit=false;
 // Universal rating converter, ChessDojo / NoseKnowsAll, Sept 2024 (Lichess classical, Chess.com rapid, FIDE standard)
@@ -243,8 +243,9 @@ function heat(G){
   };
   const tip=o=>`${o.n} games, score ${Math.round(100*o.w/o.n)}%`+(mode==='account'?' ('+Object.entries(o.a).sort().map(([k,v])=>k.replace(':',' · ')+' '+v).join(', ')+')':'');
   let h='';
-  if(mode==='account'&&used.length>1)h+=`<div class="row" style="margin:10px 0 0">${used.map(k=>`<span style="font-size:13px"><span class="sw" style="background:${col(k)}"></span>${k.replace(':',' · ')}</span>`).join('')}<span class="sub" style="margin:0">(a cell shared by several accounts shows each colour)</span></div>`;
-  if(mode==='score')h+='<div class="sub" style="margin:10px 0 0">Green = winning, red = losing. Faint cells have few games.</div>';
+  // Fixed-height slot for the legend / hint, so switching views does not push the heatmaps up or down.
+  const note=mode==='account'&&used.length>1?used.map(k=>`<span style="font-size:13px"><span class="sw" style="background:${col(k)}"></span>${k.replace(':',' · ')}</span>`).join('')+'<span class="sub" style="margin:0">(a cell shared by several accounts shows each colour)</span>':mode==='score'?'<span class="sub" style="margin:0">Green = winning, red = losing. Faint cells have few games.</span>':'';
+  h+=`<div class="hnote">${note}</div>`;
   h+=`<h3 class="h" style="margin-top:14px">When you play (weekday × hour)</h3><div class="tw"><table class="hm"><tr><th></th>${[...Array(24).keys()].map(i=>`<th>${i}</th>`).join('')}</tr>`;
   for(let r=0;r<7;r++){
     h+=`<tr><th>${DAYS[r]}</th>`;
@@ -266,7 +267,13 @@ function heat(G){
     const nc=Math.ceil(cnt/7);
     h+=`<h3 class="h" style="margin-top:18px">${y} <span class="sub">(${yc[y]} games)</span></h3><div class="tw"><div style="display:flex;gap:6px"><div class="cald"><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span></span></div><div><div class="calm">${Array.from({length:nc},(_,i)=>`<span>${lab[i]||''}</span>`).join('')}</div><div class="cal">${cells}</div></div></div></div>`;
   }
-  $('heat').innerHTML=h;
+  // Keep scroll positions while the content is swapped (the page can shrink for a moment otherwise).
+  const box=$('heat'),y0=window.scrollY,sl=[...box.querySelectorAll('.tw')].map(e=>e.scrollLeft);
+  box.style.minHeight=box.offsetHeight+'px';
+  box.innerHTML=h;
+  box.querySelectorAll('.tw').forEach((e,k)=>e.scrollLeft=sl[k]||0);
+  window.scrollTo(0,y0);
+  requestAnimationFrame(()=>box.style.minHeight='');
 }
 
 let ccT=(()=>{try{const d=JSON.parse(localStorage.getItem('cct')||'null');return d&&Date.now()-d.ts<6048e5?d.map:{}}catch{return {}}})(),ccTried=false;
@@ -375,6 +382,41 @@ function compareTab(GN,kf){
   const rows=Object.values(O).filter(o=>o.a+o.b>=5).map(o=>({o,d:pb(o)-pa(o)})).sort((x,y)=>Math.abs(y.d)-Math.abs(x.d)).slice(0,30);
   T('tcmp',['Opening','#A games','#A share','#A score','#B games','#B share','#B score','#Change'],rows.map(({o,d})=>[esc(disp(o.k)),o.a,pa(o).toFixed(1)+'%',o.a?Math.round(100*o.sa/o.a)+'%':'–',o.b,pb(o).toFixed(1)+'%',o.b?Math.round(100*o.sb/o.b)+'%':'–',`<span style="color:${d>0?'#1e8e4e':'#c0392b'}">${d>0?'+':''}${d.toFixed(1)} pp</span>`]));
 }
+
+// ---------- Tournaments tab ----------
+const TKEY='tourn:v1';
+let chart6=null;
+const tLoad=()=>{try{return JSON.parse(localStorage.getItem(TKEY)||'{}')}catch(e){return {}}};
+function dateRange(){
+  const dr=$('date').value;let from=0,to=Infinity;
+  if(dr==='custom'){from=$('from').value?new Date($('from').value).getTime():0;to=$('to').value?new Date($('to').value).getTime()+864e5:Infinity}
+  else if(dr!=='all')from=Date.now()-(+dr)*864e5;
+  return {from,to};
+}
+function tournTab(){
+  const store=tLoad(),all=store.items||[],{from,to}=dateRange();
+  const R=all.filter(t=>sel.has(t.src+':'+t.user)&&t.date>=from&&t.date<=to).sort((a,b)=>b.date-a.date);
+  if(!$('tload').disabled)$('tmeta').textContent=store.ts?`Loaded ${new Date(store.ts).toLocaleString()} · ${all.length} tournaments cached`:'Not loaded yet.';
+  if(chart6){chart6.destroy();chart6=null}
+  if(!R.length){$('tsum').textContent='';$('ttour').innerHTML=`<tr><td class="sub">${store.ts?'No tournaments match the ticked accounts and date range.':'Press "Load tournaments" to fetch them.'}</td></tr>`;return}
+  const withRank=R.filter(t=>t.rank&&t.of),best=withRank.slice().sort((a,b)=>a.rank/a.of-b.rank/b.of)[0],bp=R.filter(t=>t.perf).sort((a,b)=>b.perf-a.perf)[0],pts=R.reduce((s,t)=>s+(+t.score||0),0);
+  $('tsum').textContent=`${R.length} tournaments · ${pts} points`+(best?` · best finish ${best.rank} of ${best.of} (${best.name})`:'')+(bp?` · best performance ${bp.perf} (${bp.name})`:'');
+  const d=t=>new Date(t).toISOString().slice(0,10),asc=withRank.slice().sort((a,b)=>a.date-b.date),cs=getComputedStyle(document.body);
+  if(asc.length)chart6=new Chart($('chart6'),{type:'line',data:{labels:asc.map(t=>d(t.date)),datasets:[{label:'Finish (% from the top)',data:asc.map(t=>+(100*t.rank/t.of).toFixed(1)),borderColor:PAL[0],backgroundColor:PAL[0],tension:.15,borderWidth:2,pointRadius:3}]},
+    options:{responsive:true,maintainAspectRatio:false,scales:{y:{reverse:true,min:0,max:100,title:{display:true,text:'finish in the field (% from the top, higher = better)'},grid:{color:cs.getPropertyValue('--bd')}},x:{grid:{display:false}}},
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>{const t=asc[c.dataIndex];return `${t.name}: ${t.rank} of ${t.of}`}}}}}});
+  T('ttour',['Date','Tournament','Account','Time control','#Finish','#Top %','#Points','#Performance'],R.slice(0,300).map(t=>[d(t.date),`<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.name)}</a>`,`${esc(t.user)} <span class="src ${t.src==='lichess'?'li':'cc'}">${t.src==='lichess'?'Lichess':'Chess.com'}</span>`,esc(t.speed||''),t.rank&&t.of?`${t.rank} of ${t.of}`:'–',t.rank&&t.of?(100*t.rank/t.of).toFixed(0)+'%':'–',t.score!=null?t.score:'–',t.perf||'–']));
+}
+$('tload').onclick=async()=>{
+  const keys=[...sel];if(!keys.length){$('tmeta').textContent='Tick at least one account first.';return}
+  $('tload').disabled=true;
+  try{
+    const items=await tourneys(keys,{limit:150,onProgress:t=>$('tmeta').textContent=t});
+    const keep=(tLoad().items||[]).filter(t=>!sel.has(t.src+':'+t.user));
+    localStorage.setItem(TKEY,JSON.stringify({ts:Date.now(),items:[...keep,...items]}));
+  }catch(e){$('tmeta').textContent='Error: '+e.message}
+  $('tload').disabled=false;render();
+};
 
 let chart2=null;
 function compare(G,periods,idx,p){

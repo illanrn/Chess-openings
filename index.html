@@ -50,7 +50,7 @@
 </div>
 
 <div class="row hide" id="tabs" style="margin-bottom:14px">
-  <button data-t="openings" class="p">Openings</button><button data-t="accounts">Accounts</button><button data-t="timecontrols">Time controls</button><button data-t="ratings">Ratings</button><button data-t="activity">Activity</button><button data-t="opponents">Opponents</button><button data-t="compare">Compare periods</button><a class="btn" href="year-review.html" style="margin-left:auto;text-decoration:none;color:var(--fg)">Year in review ↗</a>
+  <button data-t="openings" class="p">Openings</button><button data-t="accounts">Accounts</button><button data-t="timecontrols">Time controls</button><button data-t="ratings">Ratings</button><button data-t="activity">Activity</button><button data-t="opponents">Opponents</button><button data-t="tournaments">Tournaments</button><button data-t="compare">Compare periods</button><a class="btn" href="year-review.html" style="margin-left:auto;text-decoration:none;color:var(--fg)">Year in review ↗</a>
 </div>
 <div class="tab on" data-t="openings">
 <div class="card hide" id="chartcard"><div class="chartwrap"><canvas id="chart"></canvas></div></div>
@@ -113,6 +113,13 @@
   <h3 class="h">Time control</h3><div class="chartwrap" style="height:260px"><canvas id="chart4"></canvas></div>
   <h3 class="h" style="margin-top:18px">Format within each time control (e.g. 1+0 vs 2+1 inside bullet)</h3><div class="chartwrap" style="height:300px"><canvas id="chart5"></canvas></div>
   <div class="tw" style="margin-top:12px"><table id="ttc"></table></div>
+</div></div>
+<div class="tab" data-t="tournaments"><div class="card">
+  <div class="row" style="margin-bottom:8px"><button id="tload" class="p">Load tournaments</button><span id="tmeta" class="sub" style="margin:0"></span></div>
+  <div class="sub">Read live from Lichess (Arena tournaments played) and Chess.com (finished tournaments) for the ticked accounts, then kept in this browser. Chess.com needs one request per tournament, so at most 150 of its listed tournaments are read. Uses the ticked accounts and the date range above.</div>
+  <div id="tsum" class="sub"></div>
+  <div class="chartwrap" style="height:260px"><canvas id="chart6"></canvas></div>
+  <div class="tw" style="margin-top:12px"><table id="ttour"></table></div>
 </div></div>
 <div class="tab" data-t="compare"><div class="card">
   <div class="row" style="margin-bottom:8px">
