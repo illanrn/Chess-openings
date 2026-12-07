@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lichess Opening Trends</title>
+<title>Chess Stats</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<h1>Lichess Opening Trends</h1>
-<div class="sub">When you pick up openings and when you drop them. Lichess and Chess.com, several accounts, cached in this browser; later syncs only fetch new games.</div>
+<h1>Chess Stats</h1>
+<div class="sub">Your Lichess and Chess.com games in one place: openings, ratings, time controls, opponents and tournaments. Everything stays in this browser; later syncs only fetch what is new.</div>
 
 <div class="card">
   <div class="row">
@@ -32,19 +32,19 @@
 
 <div class="card hide" id="controls">
   <div class="row">
-    <label>Date range<select id="date"><option value="all">All time</option><option value="7">Last week</option><option value="30">Last month</option><option value="90">Last 3 months</option><option value="365">Last year</option><option value="1825">Last 5 years</option><option value="custom">Custom…</option></select></label>
-    <label class="hide" id="fromw">From<input id="from" type="date"></label>
-    <label class="hide" id="tow">To<input id="to" type="date"></label>
-    <label>Speed<select id="speed"><option value="all">All</option><option>ultraBullet</option><option>bullet</option><option>blitz</option><option>rapid</option><option>classical</option><option>correspondence</option></select></label>
-    <label>Color<select id="color"><option value="all">Both</option><option value="white">White</option><option value="black">Black</option></select></label>
-    <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="rated"> rated only</label>
+    <label data-for="openings accounts timecontrols ratings activity opponents tournaments">Date range<select id="date"><option value="all">All time</option><option value="7">Last week</option><option value="30">Last month</option><option value="90">Last 3 months</option><option value="365">Last year</option><option value="1825">Last 5 years</option><option value="custom">Custom…</option></select></label>
+    <label data-for="openings accounts timecontrols ratings activity opponents tournaments" class="hide" id="fromw">From<input id="from" type="date"></label>
+    <label data-for="openings accounts timecontrols ratings activity opponents tournaments" class="hide" id="tow">To<input id="to" type="date"></label>
+    <label data-for="openings accounts activity opponents compare">Speed<select id="speed"><option value="all">All</option><option>ultraBullet</option><option>bullet</option><option>blitz</option><option>rapid</option><option>classical</option><option>correspondence</option></select></label>
+    <label data-for="openings accounts timecontrols ratings activity opponents compare">Color<select id="color"><option value="all">Both</option><option value="white">White</option><option value="black">Black</option></select></label>
+    <label data-for="openings accounts timecontrols ratings activity opponents compare" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="rated"> rated only</label>
   </div>
   <div class="row" style="margin-top:12px">
-    <label>Group openings by<select id="group"><option value="family">Lichess family name</option><option value="full">Lichess full name</option><option value="plies">First N half-moves</option></select></label>
-    <label id="pliesw" class="hide">N half-moves (plies)<input id="plies" type="number" value="3" min="1" max="24" style="width:70px"></label>
-    <label>Period<select id="period"><option value="month">Month</option><option value="quarter">Quarter</option><option value="year">Year</option></select></label>
-    <label>Chart<select id="mode"><option value="share">Stacked share (%)</option><option value="count">Stacked games</option><option value="lines">Lines (games)</option><option value="winrate">Win rate (% score)</option></select></label>
-    <label>Top N<input id="topn" type="number" value="8" min="1" max="17" style="width:60px"></label>
+    <label data-for="openings compare">Group openings by<select id="group"><option value="family">Lichess family name</option><option value="full">Lichess full name</option><option value="plies">First N half-moves</option></select></label>
+    <label data-for="openings compare" id="pliesw" class="hide">N half-moves (plies)<input id="plies" type="number" value="3" min="1" max="24" style="width:70px"></label>
+    <label data-for="openings accounts timecontrols ratings">Period<select id="period"><option value="month">Month</option><option value="quarter">Quarter</option><option value="year">Year</option></select></label>
+    <label data-for="openings">Chart<select id="mode"><option value="share">Stacked share (%)</option><option value="count">Stacked games</option><option value="lines">Lines (games)</option><option value="winrate">Win rate (% score)</option></select></label>
+    <label data-for="openings">Top N<input id="topn" type="number" value="8" min="1" max="17" style="width:60px"></label>
   </div>
   <div id="hint" class="sub hide" style="margin:8px 0 0">3 plies = 1.d4 d5 2.c4 (merges Queen's Gambit Accepted/Declined). 4 plies adds Black's reply and splits them again.</div>
 </div>
@@ -74,9 +74,9 @@
 <div class="tab" data-t="ratings"><div class="card">
   <div class="row" style="margin-bottom:8px">
     <label>Accounts<select id="ragg"><option value="sep">Separate lines</option><option value="all">Combine into one line</option></select></label>
-    <label>View<select id="rview"><option value="end">End of period</option><option value="peak">Highest so far</option><option value="bands">Percentile bands</option></select></label>
+    <label>View<select id="rview"><option value="end">Last rating</option><option value="peak">Cumulative maximum</option><option value="spread">Spread (range and quartiles)</option></select></label>
     <label>Rating scale<select id="rscale"><option value="recorded">As recorded on each site</option><option value="lichess">Lichess scale</option><option value="chesscom">Chess.com scale</option><option value="fide">Estimated FIDE</option></select></label>
-    <label>Manual adjustment (±)<input id="radj" type="number" value="0" style="width:90px"></label>
+    <label id="radjw" title="Added to every point after the conversion. Only used with the estimated FIDE scale: set it so the line matches your real FIDE rating, since the conversion is an average and can be off for you.">Manual adjustment (±)<input id="radj" type="number" value="0" style="width:90px"></label>
   </div>
   <div class="row" style="margin-bottom:6px;align-items:center"><span class="sub" style="margin:0;width:90px">Accounts</span><span id="raccts" class="row"></span></div>
   <div class="row" style="margin-bottom:8px;align-items:center"><span class="sub" style="margin:0;width:90px">Time controls</span><span id="rspeeds" class="row"></span></div>
@@ -116,8 +116,8 @@
   <div class="tw" style="margin-top:12px"><table id="ttc"></table></div>
 </div></div>
 <div class="tab" data-t="tournaments"><div class="card">
-  <div class="row" style="margin-bottom:8px"><button id="tload" class="p">Load tournaments</button><span id="tmeta" class="sub" style="margin:0"></span></div>
-  <div class="sub">Read from Lichess (Arena tournaments played) and Chess.com (finished tournaments) for the ticked accounts, then kept in this browser. Chess.com needs one request per tournament, so at most 150 of its listed tournaments are read. Follows the ticked accounts and the date range above.</div>
+  <div class="row" style="margin-bottom:8px"><span id="tmeta" class="sub" style="margin:0"></span></div>
+  <div class="sub">Fetched together with your games whenever you sync an account (Lichess: Arena tournaments played; Chess.com: finished tournaments), and included in the backup. After the first sync only new Chess.com tournaments are read, one request each. Follows the ticked accounts and the date range above.</div>
   <div id="tbadges" class="badges"></div>
   <h3 class="h" style="margin-top:16px">Best results (share of the field you beat)</h3>
   <div id="ttop3" class="tops"></div>

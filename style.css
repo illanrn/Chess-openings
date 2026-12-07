@@ -274,6 +274,11 @@ th.n {
     overflow-x:auto;
 }
 
+/* The HTML hidden attribute always wins (used to show controls only on the tabs they affect). */
+[hidden] {
+    display:none!important;
+}
+
 /* Completely hides an element. */
 .hide {
     display:none;
@@ -1192,6 +1197,44 @@ body.year {
     line-height:1.05;
     color:var(--gold);
     margin:6px 0 10px;
+}
+
+
+/* ==================================================
+   YEAR IN REVIEW: RECORDS LAYOUT
+   Longest game on the left, shortest games in a 2x2 grid on the right.
+================================================== */
+
+.year .rec {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);
+    gap:22px;
+    align-items:stretch;
+}
+
+.year .rec-grid {
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:14px;
+}
+
+.year .rec .mc {
+    max-width:none;
+}
+
+.year .rec-grid .mc {
+    padding:12px 14px;
+}
+
+.year .rec-grid .side .rt {
+    font-size:24px;
+}
+
+@media (max-width:700px) {
+    .year .rec,
+    .year .rec-grid {
+        grid-template-columns:1fr;
+    }
 }
 
 

@@ -64,19 +64,20 @@ function heatBlock(G,accKeys){
   const used=[...new Set(G.map(accKey))].sort();
   const seg=(m,t,on)=>`<button class="${on?'on':''}" onclick="var w=this.closest('.hmw');w.dataset.mode='${m}';w.querySelectorAll('.seg button').forEach(b=>b.classList.toggle('on',b===this))">${t}</button>`;
   return `<div class="hmw" data-mode="score"><div class="seg">${seg('score','Win rate',1)}${seg('activity','Activity')}${used.length>1?seg('account','By account'):''}</div>
-    <div class="v v-score">${cal('score')}<div class="small mut">Green = winning day, red = losing day. Faint = few games.</div></div>
-    <div class="v v-activity">${cal('activity')}</div>
-    <div class="v v-account">${cal('account')}<div class="row">${used.map(k=>`<span class="small"><span class="sw" style="background:${col(k)}"></span>${aLabel(k)}</span>`).join('')}</div></div></div>`;
+    <div class="v v-score"><div class="hnote"><span class="small mut">Green = winning day, red = losing day. Faint = few games.</span></div>${cal('score')}</div>
+    <div class="v v-activity"><div class="hnote"><span class="small mut">Brighter = more games that day.</span></div>${cal('activity')}</div>
+    <div class="v v-account"><div class="hnote">${used.map(k=>`<span class="small"><span class="sw" style="background:${col(k)}"></span>${aLabel(k)}</span>`).join('')}</div>${cal('account')}</div></div>`;
 }
 
 // Rating lines as inline SVG (no chart library, so the exported single file stays self-contained).
 function ratingSvg(series){
-  const W=720,H=260,pl=44,pr=16,pt=14,pb=26,all=series.flatMap(s=>s.pts.map(p=>p[1])),lo=Math.floor((Math.min(...all)-20)/50)*50,hi=Math.ceil((Math.max(...all)+20)/50)*50;
+  const W=720,H=260,pl=44,pr=16,pt=14,pb=26,all=series.flatMap(s=>s.pts.concat(s.cum||[]).map(p=>p[1])),lo=0,hi=Math.ceil((Math.max(...all)+20)/100)*100;
   const x=m=>pl+(W-pl-pr)*m/11,y=r=>pt+(H-pt-pb)*(1-(r-lo)/((hi-lo)||1));
   let s=`<svg viewBox="0 0 ${W} ${H}" class="rsvg" role="img">`;
   for(let i=0;i<=4;i++){const r=lo+(hi-lo)*i/4;s+=`<line x1="${pl}" x2="${W-pr}" y1="${y(r).toFixed(1)}" y2="${y(r).toFixed(1)}" class="gl"/><text x="${pl-6}" y="${(y(r)+4).toFixed(1)}" text-anchor="end" class="gt">${Math.round(r)}</text>`}
   MON.forEach((m,i)=>s+=`<text x="${x(i).toFixed(1)}" y="${H-8}" text-anchor="middle" class="gt">${m}</text>`);
   series.forEach(se=>{
+    if(se.cum&&se.cum.length>1)s+=`<polyline points="${se.cum.map(p=>x(p[0]).toFixed(1)+','+y(p[1]).toFixed(1)).join(' ')}" fill="none" stroke="${se.color}" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round"/>`;
     s+=`<polyline points="${se.pts.map(p=>x(p[0]).toFixed(1)+','+y(p[1]).toFixed(1)).join(' ')}" fill="none" stroke="${se.color}" stroke-width="2.5" stroke-linejoin="round"/>`;
     se.pts.forEach(p=>s+=`<circle cx="${x(p[0]).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="3" fill="${se.color}"><title>${MON[p[0]]}: ${p[1]}</title></circle>`);
   });
@@ -87,15 +88,15 @@ async function build(){
   const mine=all.filter(g=>picked.has(accKey(g))),G=mine.filter(g=>yrOf(g)===Y).sort((a,b)=>a.t-b.t);
   const before=mine.filter(g=>yrOf(g)<Y),lastY=mine.filter(g=>yrOf(g)===Y-1),n=G.length,out=[];
   primeNames(mine);
-  const accKeys=[...new Set(mine.map(accKey))].sort(),accs=cnt(G,accKey),plat=cnt(G,g=>g.src);
-  const W=G.filter(g=>g.res==='w').length,D=G.filter(g=>g.res==='d').length,L=n-W-D,score=Math.round(100*(W+D/2)/n);
+  const prv=provSet(mine),accKeys=[...new Set(mine.map(accKey))].sort(),accs=cnt(G,accKey),plat=cnt(G,g=>g.src);
+  const W=G.filter(g=>g.res==='w').length,D=G.filter(g=>g.res==='d').length,L=n-W-D,score=Math.round(100*(W+D/2)/n),wr=Math.round(100*W/n);
 
   // 1. hello
   out.push(`<h1>${Y}</h1><div class="lead">in chess</div><div class="mut">Stats for ${accs.map(e=>aLabel(e.k)).join(' · ')}</div>`);
 
   // 2. games, win rate, heatmap
   const days=new Set(G.map(g=>dkey(new Date(g.t)))).size,wo=G.filter(g=>g.or),avgOr=wo.length?Math.round(wo.reduce((s,g)=>s+g.or,0)/wo.length):0;
-  out.push(`<div class="kick">Games</div><h2><span data-count="${n}">${n}</span> games, ${score}% score</h2><div class="l">${days} days at the board</div>
+  out.push(`<div class="kick">Games</div><h2><span data-count="${n}">${n}</span> games, ${wr}% win rate</h2><div class="l">${days} days at the board</div>
     <div class="strip"><i class="w" style="flex:${W}"></i><i class="d" style="flex:${D}"></i><i class="l" style="flex:${L}"></i></div>
     <div class="mut small">${W} wins · ${D} draws · ${L} losses${avgOr?` · average opponent rating ${avgOr}`:''}${accs.length>1?` · ${accs.map(e=>`${esc(e.k.split(':').slice(1).join(':'))} ${e.n}`).join(', ')}`:''}</div>
     <div style="margin-top:18px">${heatBlock(G,accKeys)}</div>`);
@@ -122,13 +123,13 @@ async function build(){
 
   // 5. surprises
   const H=G.filter(g=>g.or&&real(g)),bw=H.filter(g=>g.res==='w').sort((a,b)=>b.or-a.or)[0],tl=H.filter(g=>g.res==='l'&&g.r).sort((a,b)=>(a.or-a.r)-(b.or-b.r))[0];
-  if(bw||tl)out.push(`<div class="kick">Results</div><h2>The year's surprises</h2><div class="two">${bw?`<div><h3>Best win</h3>${mc(bw,bw.r?`Highest-rated opponent you beat, ${bw.or-bw.r>=0?'+':''}${bw.or-bw.r} points from you`:'Highest-rated opponent you beat')}</div>`:''}${tl?`<div><h3>Biggest upset against you</h3>${mc(tl,`The loss with the biggest rating gap in your favour: ${tl.r-tl.or} points`)}</div>`:''}</div>`);
+  if(bw||tl)out.push(`<div class="kick">Results</div><h2>The year's surprises</h2><div class="two">${bw?`<div><h3>Best win</h3>${mc(bw,bw.r?`Highest-rated opponent you beat, ${bw.or-bw.r>=0?'+':''}${bw.or-bw.r} points from you`:'Highest-rated opponent you beat')}</div>`:''}${tl?`<div><h3>Biggest upset</h3>${mc(tl,`The loss with the biggest rating gap in your favour: ${tl.r-tl.or} points`)}</div>`:''}</div>`);
 
   // 6. extremes (in moves; resignations are left out because people cancel games on move 1)
   const P=G.filter(g=>g.pl>0&&g.end),pick=(arr,f)=>arr.slice().sort(f)[0],byLen=(a,b)=>a.pl-b.pl;
   const longG=pick(P,(a,b)=>b.pl-a.pl),sW=pick(P.filter(g=>g.end==='mate'&&g.res==='w'),byLen),sL=pick(P.filter(g=>g.end==='mate'&&g.res==='l'),byLen),sD=pick(P.filter(g=>g.res==='d'&&g.pl>=10),byLen);
   const it=(t,g)=>g?`<div><h3>${t}</h3>${mc(g)}</div>`:'';
-  if(longG)out.push(`<div class="kick">Records</div><h2>Longest and shortest games</h2><div class="two">${it('Longest game',longG)}${it('Shortest win (checkmate)',sW)}${it('Shortest loss (checkmate)',sL)}${it('Shortest draw (5+ moves)',sD)}</div><div class="mut small" style="margin-top:12px">Resignations and time-outs are left out of the shortest games.</div>`);
+  if(longG)out.push(`<div class="kick">Records</div><h2>Longest and shortest games</h2><div class="rec"><div class="rec-big">${it('Longest game',longG)}</div><div class="rec-grid">${it('Shortest win (checkmate)',sW)||'<div></div>'}${it('Shortest loss (checkmate)',sL)||'<div></div>'}${it('Shortest draw (5+ moves)',sD)||'<div></div>'}<div></div></div></div><div class="mut small" style="margin-top:12px">Resignations and time-outs are left out of the shortest games.</div>`);
 
   // 7. openings: repertoire by colour
   const famsNow=cnt(G,fam),col=c=>cnt(G.filter(g=>g.color===c),fam);
@@ -182,11 +183,11 @@ async function build(){
 
   // 12. rating graph
   const rt={};
-  G.filter(g=>g.r>0).forEach(g=>{const k=accKey(g)+'|'+g.speed,e=rt[k]??={k,sp:g.speed,n:0,a:g.r,b:g.r,pk:g.r,t0:g.t,t1:g.t,m:{}};e.n++;if(g.t<e.t0){e.t0=g.t;e.a=g.r}if(g.t>=e.t1){e.t1=g.t;e.b=g.r}if(g.r>e.pk)e.pk=g.r;e.m[new Date(g.t).getMonth()]=[g.t,g.r]});
+  G.filter(g=>g.r>0&&!prv.has(g.key)).forEach(g=>{const k=accKey(g)+'|'+g.speed,e=rt[k]??={k,sp:g.speed,n:0,a:g.r,b:g.r,pk:g.r,t0:g.t,t1:g.t,m:{},mx:{}};e.n++;e.mx[new Date(g.t).getMonth()]=Math.max(e.mx[new Date(g.t).getMonth()]||0,g.r);if(g.t<e.t0){e.t0=g.t;e.a=g.r}if(g.t>=e.t1){e.t1=g.t;e.b=g.r}if(g.r>e.pk)e.pk=g.r;e.m[new Date(g.t).getMonth()]=[g.t,g.r]});
   const rr=Object.values(rt).filter(e=>e.n>=20).sort((a,b)=>b.n-a.n).slice(0,4);
   if(rr.length){
-    const series=rr.map((e,i)=>({color:PALY[i],pts:Object.entries(e.m).map(([m,v])=>[+m,v[1]]).sort((a,b)=>a[0]-b[0])}));
-    out.push(`<div class="kick">Rating</div><h2>Your rating over the year</h2>${ratingSvg(series)}
+    const series=rr.map((e,i)=>({color:PALY[i],pts:Object.entries(e.m).map(([m,v])=>[+m,v[1]]).sort((a,b)=>a[0]-b[0]),cum:(()=>{let m=0;return Object.keys(e.mx).map(Number).sort((a,b)=>a-b).map(k=>[k,(m=Math.max(m,e.mx[k]))])})()}));
+    out.push(`<div class="kick">Rating</div><h2>Your rating over the year</h2>${ratingSvg(series)}<div class="mut small">Solid = last rating of each month, dotted = cumulative maximum. Axis starts at 0; provisional ratings are left out.</div>
       <div style="margin-top:8px">${rr.map((e,i)=>`<div class="li-row"><span class="sw" style="background:${PALY[i]}"></span>${aLabel(e.k.split('|')[0])} · ${e.sp} <small>${e.a} → ${e.b} (${e.b-e.a>0?'+':''}${e.b-e.a}) · peak ${e.pk} · ${e.n} games</small></div>`).join('')}</div>`);
   }
 
@@ -196,7 +197,7 @@ async function build(){
   const trait=famsNow.length>=25?'Opening explorer':top3/n>=.7?'Opening loyalist':'';
   const sig=(arr)=>arr[0]?esc(disp(arr[0].k)):'';
   const tile=(h,v,s)=>`<div class="tile"><h4>${h}</h4><div class="v">${v}</div><div class="s">${s||''}</div></div>`;
-  const tiles=[tile('Games',n,`${score}% score`),tile('At the board',fmtH(tot)+' h',`${days} days played`),bw?tile('Best win',bw.or,esc(bw.opp)):'',opp[0]?tile('Top rival',esc(opp[0].g0.opp),`${opp[0].n} games`):'',tour.length?tile('Tournaments',tour.length,'played'):''].join('');
+  const tiles=[tile('Games',n,`${wr}% win rate`),tile('At the board',fmtH(tot)+' h',`${days} days played`),bw?tile('Best win',bw.or,esc(bw.opp)):'',opp[0]?tile('Top rival',esc(opp[0].g0.opp),`${opp[0].n} games`):'',tour.length?tile('Tournaments',tour.length,'played'):''].join('');
   out.push(`<div class="kick">Summary</div><div class="sum-title">${title}</div>
     <div class="lead">${trait?trait+' · ':''}${sig(cw)?`${sig(cw)} with White`:''}${sig(cw)&&sig(cb)?', ':''}${sig(cb)?`${sig(cb)} with Black`:''}.</div>
     <div class="poster">${tiles}</div>
